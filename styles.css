@@ -1019,3 +1019,18 @@ footer {
     padding-top: 6px;
   }
 }
+
+/* Phase 4: compact optional inputs; no layout change to the calendar. */
+.aeat-link {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  text-decoration: none;
+}
+.advanced .muted, .vacation-card .muted {
+  color: var(--muted);
+  margin: 6px 0;
+  font-size: 0.82rem;
+  overflow-wrap: anywhere;
+}

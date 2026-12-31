@@ -164,15 +164,61 @@
             </div>
 
             <div class="compact-row">
-              <button type="button" id="suggestIrpfBtn" class="ghost small">Usar IRPF sugerido</button>
-              <details class="advanced">
-                <summary>Avanzado</summary>
-                <label>
-                  Seguridad Social (%)
-                  <input id="socialSecurity" type="number" min="0" max="20" step="0.1" value="6.4">
-                </label>
-              </details>
+              <button type="button" id="suggestIrpfBtn" class="ghost small">Usar IRPF orientativo</button>
+              <a class="ghost small aeat-link" href="https://sede.agenciatributaria.gob.es/Sede/Retenciones.shtml" target="_blank" rel="noopener noreferrer">Calcular IRPF (AEAT)</a>
             </div>
+            <details class="advanced">
+              <summary>Seguridad Social y deducciones</summary>
+              <label>Modo Seguridad Social
+                <select id="ssMode">
+                  <option value="auto" selected>Automático según ejercicio</option>
+                  <option value="bases">Estimación por bases</option>
+                  <option value="percent">Porcentaje manual sobre bruto</option>
+                  <option value="amount">Importe total manual</option>
+                </select>
+              </label>
+              <div id="ssPercentWrap">
+                <label>Seguridad Social (%)
+                  <input id="socialSecurity" type="number" min="0" max="20" step="0.01" value="6.4">
+                </label>
+              </div>
+              <div id="ssAmountWrap" class="hidden">
+                <label>Cuota total Seguridad Social (€)
+                  <input id="ssAmount" type="number" min="0" step="0.01" inputmode="decimal">
+                </label>
+              </div>
+              <div id="ssBasesWrap" class="hidden">
+                <p id="ssModeHint" class="muted"></p>
+                <div class="grid two">
+                  <label>Desempleo trabajador (%)
+                    <select id="ssUnemployment">
+                      <option value="1.60" selected>1,60 (temporal, estimado)</option>
+                      <option value="1.55">1,55 (según nómina)</option>
+                    </select>
+                  </label>
+                  <label>Prorrata mensual extra (€)
+                    <input id="ssExtraProrata" type="number" min="0" step="0.01" placeholder="Automática" inputmode="decimal">
+                  </label>
+                  <label>Base CC real (€)
+                    <input id="ssBaseCC" type="number" min="0" step="0.01" placeholder="Estimada" inputmode="decimal">
+                  </label>
+                  <label>Base CP real (€)
+                    <input id="ssBaseCP" type="number" min="0" step="0.01" placeholder="Estimada" inputmode="decimal">
+                  </label>
+                  <label>Retribución cotizable sin tope (€)
+                    <input id="ssUncapped" type="number" min="0" step="0.01" placeholder="Estimada" inputmode="decimal">
+                  </label>
+                  <label>Cuotas adicionales / atrasos (€)
+                    <input id="ssAdjustments" type="number" min="0" step="0.01" placeholder="0" inputmode="decimal">
+                  </label>
+                </div>
+              </div>
+              <label>Base IRPF ordinaria de esta nómina (€)
+                <input id="irpfBase" type="number" min="0" step="0.01" placeholder="Bruto sujeto a tipo ordinario" inputmode="decimal">
+              </label>
+              <p class="muted">IRPF sugerido: orientativo, no calculado por AEAT.</p>
+            </details>
+
 
             <div class="compact-row">
               <label class="switch">
@@ -208,6 +254,9 @@
               <label>
                 Atrasos brutos cobrados este mes (€)
                 <input id="arrears" type="number" min="0" step="0.01" placeholder="0,00" inputmode="decimal">
+              </label>
+              <label>Parte imputable a ejercicios anteriores (€; IRPF 15 %)
+                <input id="priorYearArrears" type="number" min="0" step="0.01" placeholder="0" inputmode="decimal">
               </label>
             </details>
 
@@ -281,27 +330,60 @@
                     Modo
                     <select id="prorationMode">
                       <option value="manual">Importe manual</option>
-                      <option value="estimate">Estimar por media</option>
+                      <option value="estimate">Media conocida de 6 meses</option>
+                      <option value="history">Calcular media de 6 meses</option>
                     </select>
                   </label>
-                  <label>
+                  <label id="vacationManualWrap">
                     Importe manual (€)
                     <input id="manualProration" type="number" min="0" step="0.01" value="0">
                   </label>
                 </div>
-                <div class="grid two">
-                  <label>
-                    Días vacaciones
+                <div id="vacationEstimateWrap" class="grid two">
+                  <label>Días vacaciones (mes nómina)
                     <input id="vacationDays" type="number" min="0" max="31" step="1" value="0">
                   </label>
-
-                  <label>
-                    Media guardias (€)
-                    <input id="averageGuardAmount" type="number" min="0" step="0.01" value="1200">
+                  <label id="vacationAverageWrap">Media mensual de 6 meses (€)
+                    <input id="averageGuardAmount" type="number" min="0" step="0.01" placeholder="Sin datos" inputmode="decimal">
                   </label>
                 </div>
+                <div id="vacationHistoryWrap" class="hidden">
+                  <p class="muted">Atención continuada cobrada en las 6 nóminas anteriores. Introduce 0 si ese mes no cobraste guardias.</p>
+                  <div class="grid two">
+                    <label><span id="vacationLabel1">Mes -1</span><input id="vacationMonth1" type="number" min="0" step="0.01" inputmode="decimal"></label>
+                    <label><span id="vacationLabel2">Mes -2</span><input id="vacationMonth2" type="number" min="0" step="0.01" inputmode="decimal"></label>
+                    <label><span id="vacationLabel3">Mes -3</span><input id="vacationMonth3" type="number" min="0" step="0.01" inputmode="decimal"></label>
+                    <label><span id="vacationLabel4">Mes -4</span><input id="vacationMonth4" type="number" min="0" step="0.01" inputmode="decimal"></label>
+                    <label><span id="vacationLabel5">Mes -5</span><input id="vacationMonth5" type="number" min="0" step="0.01" inputmode="decimal"></label>
+                    <label><span id="vacationLabel6">Mes -6</span><input id="vacationMonth6" type="number" min="0" step="0.01" inputmode="decimal"></label>
+                  </div>
+                  <p id="vacationAveragePreview" class="muted" aria-live="polite"></p>
+                </div>
+                <p class="muted">Períodos parciales: estimación por días naturales. No incluyas días ni importes de IT en vacaciones.</p>
               </div>
             </div>
+
+            <details class="vacation-card advanced">
+              <summary>Incapacidad temporal (opcional)</summary>
+              <label class="switch">
+                <input id="hasIT" type="checkbox">
+                <span>Este mes tengo baja laboral</span>
+              </label>
+              <div id="itOptions" class="hidden">
+                <div class="grid two">
+                  <label>Días de IT (mes nómina)
+                    <input id="itDays" type="number" min="0" max="31" step="1" value="0">
+                  </label>
+                  <label>Media guardias previa a la baja (6 meses, €)
+                    <input id="itAverage" type="number" min="0" step="0.01" placeholder="Sin datos" inputmode="decimal">
+                  </label>
+                  <label>Bruto conjunto IT por esos días (€; opcional)
+                    <input id="itManualTotal" type="number" min="0" step="0.01" placeholder="Estimar al 100 %" inputmode="decimal">
+                  </label>
+                </div>
+                <p class="muted">En 2027, si llevas menos de 6 meses, usa la media del período trabajado. No se suma otra prestación. Excluye guardias ya cobradas y extras; para IT introduce bases reales o cuota manual.</p>
+              </div>
+            </details>
 
             <p id="warning" class="warning hidden" role="alert"></p>
 

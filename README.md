@@ -31,6 +31,10 @@ La app conserva los datos oficiales del PDF 2026 para sueldo base, complemento d
 - [RD 1146/2006, art. 7.2](https://www.boe.es/buscar/act.php?id=BOE-A-2006-17498): paga extraordinaria; [SIMEBAL, 21-12-2026](https://simebal.com/nuevo-exito-de-simebal-los-mir-cobraran-la-paga-extraordinaria-integra-y-los-atrasos/) informa abono íntegro y atrasos.
 - [RDL 14/2025](https://www.boe.es/diario_boe/txt.php?id=BOE-A-2025-24445), adicional condicionado 2026: no aplicado en esta versión.
 - [Calendario CAIB 2027](https://www.caib.es/sites/calendarilaboral/es/aao_2027/).
+- [Orden PJC/297/2026](https://www.boe.es/diario_boe/txt.php?id=BOE-A-2026-7296), arts. 1–4, 17 y 33; [LGSS](https://www.boe.es/buscar/act.php?id=BOE-A-2015-11724), arts. 19, 19 bis, 147 y DT 38, 42, 43; [RDL 46/2026](https://boe.es/buscar/doc.php?id=BOE-A-2026-26373), arts. 1 y 3; [RD 1013/2026](https://boe.es/buscar/doc.php?id=BOE-A-2026-24189), SMI 2027.
+- [Instrucción IB-Salut 1/2022](https://www.ibsalut.es/docs/rrhh/normativa/instrucciones%20y%20circulares/es/2022-Instruccion-01-Nominas_IBSALUT_ES.pdf), p. 6, apartado 2.3 (vacaciones de personal en formación).
+- [BOIB 168, 20-12-2025, pp. 75303–75305](https://www.caib.es/eboibfront/pdf/es/2025/168/1209302), acuerdo de 18-11-2025 ratificado el 19-12-2025, puntos primero a cuarto (IT).
+- [AEAT, retenciones](https://sede.agenciatributaria.gob.es/Sede/Retenciones.shtml); [Reglamento IRPF](https://www.boe.es/buscar/act.php?id=BOE-A-2007-6820), art. 80.1.5.º y 82.
 
 Registro de continuidad, fuentes y pruebas: [ESTADO_ACTUALIZACION_2027.md](ESTADO_ACTUALIZACION_2027.md). Desarrollo aislado en actualizacion-2027 hasta aprobación final; producción sigue en main.
 
@@ -42,7 +46,10 @@ Registro de continuidad, fuentes y pruebas: [ESTADO_ACTUALIZACION_2027.md](ESTAD
 - La paga extra depende del mes de nómina: junio y diciembre.
 - Paga extra: junio 2026 emplea la Tabla VI histórica por defecto; desde diciembre 2026, sueldo base íntegro + formación. Modalidad histórica/íntegra editable para 2026, porcentaje de devengo y cantidad manual opcionales. El importe manual sustituye al calculado, no se suma. Atrasos brutos separados, solo si se introducen.
 - Nómina 2027: **estimación provisional**, no tabla IB-Salut 2027. Formación mínima legal 18/28/38/48/58% desde enero; incremento uniforme simulado de sueldo y guardias de 4,5% editable, insularidad de 2026 como referencia editable. No se incorpora automáticamente el adicional condicionado de 2026. Las guardias usan el año en que se realizaron y permiten indicar un R diferente del de nómina; las guardias de diciembre 2026 cobradas en enero 2027 conservan tarifa 2026. No se automatiza el devengo de extra con R diferentes en el semestre ni sueldo de un mes incompleto; ajustar la extra por porcentaje o importe real.
-- Seguridad Social (6,4% editable sobre bruto) e IRPF manual siguen siendo estimaciones simplificadas; se revisarán en fase 4. El prorrateo vacacional mantiene su modalidad manual o estimación por días.
+- Seguridad Social: modo automático conserva el 6,4% histórico editable sobre bruto en 2026 y usa estimación por bases en 2027. Se descuentan contingencias comunes, MEI, desempleo, formación profesional y solidaridad si procede. Las extras cotizan mediante prorrata mensual, no dos veces en junio/diciembre. Guardias cobradas se utilizan como aproximación al devengo; no se incluye automáticamente el atraso en la base del mes. Bases reales, retribución cotizable sin tope, prorrata y cuotas adicionales editables; también porcentaje o cuota total manual. Parámetros 2027 derivados/provisionales, no liquidación TGSS. 
+- IRPF libremente editable dentro de la validación previa de 0–60%; sugerencia orientativa por hijos, no cálculo AEAT. Enlace a AEAT; base ordinaria mensual manual opcional. Si el usuario identifica atrasos imputables a ejercicios anteriores, esa parte se retiene al 15% (no se presume que todos los atrasos lo sean).
+- Vacaciones: media de atención continuada percibida en seis nóminas anteriores, introducida como media conocida o calculada a partir de seis importes (un cero explícito cuenta). Por días naturales del mes para períodos parciales, criterio estimativo, con importe manual alternativo. No usar de forma automática el número de guardias habituales ni una media ficticia.
+- IT: estimación del 100% de retribución fija proporcional + media de guardias anterior al inicio de la baja (seis meses, o período efectivamente trabajado si inferior desde 2027). El importe conjunto de prestación y complemento sustituye la parte fija del período de IT; no es un pago añadido al íntegro. Puede introducirse ese bruto manualmente. No se calculan prestaciones separadas, liquidaciones de IT ni bases especiales; introducir bases/cuota efectivas. No duplicar con vacaciones, extras o guardias cobradas. Ámbito: IT común, accidente o enfermedad profesional; no se automatizan otros permisos protegidos.
 
 - Las guardias 5.ª y siguientes aplican el tramo oficial de personal facultativo en formación si el día no es especial.
 - En días especiales se prioriza la tarifa especial de la Tabla IV sobre tarifa normal y sobre tarifa de 5.ª guardia y siguientes; la tabla no indica una combinacion separada.
@@ -62,6 +69,7 @@ Los datos editables están al inicio de `app.js`:
 - `specialDays`
 - `irpfSuggestions`
 - `socialSecurityDefaults`
+- `socialSecurityRules` (tipos del trabajador, topes, mínimo y solidaridad por ejercicio)
 
 La logística de guardias se configura en `defaultHoursForGuard`: hospital, centro de salud y modo manual. El 31 de diciembre se fuerza a revisión por posible variabilidad de horas/tarifa.
 

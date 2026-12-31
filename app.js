@@ -248,7 +248,24 @@ const irpfSuggestions = {
 };
 
 const socialSecurityDefaults = {
-  rate: 6.4
+  rate: 6.4, // Historical approximation retained for 2026.
+  unemployment: 1.60
+};
+
+// Worker contributions only. 2027 ordinary rates and rounded limits are a
+// provisional continuation/derivation pending the specific 2027 order.
+const socialSecurityRules = {
+  2026: { ccRate: 4.70, trainingRate: 0.10, meiRate: 0.15,
+    minCC: 1989.30, minCP: 1424.40, maxBase: 5101.20,
+    solidarity: [0.19, 0.21, 0.24], provisional: false },
+  2027: { ccRate: 4.70, trainingRate: 0.10, meiRate: 0.17,
+    // RD 1013/2026 SMI 1286; RD 126/2026 SMI 1221. RDL 46/2026 art. 3.
+    minCC: roundMoney(1989.30 * 1286 / 1221), minCP: roundMoney(1286 * 14 / 12),
+    // LGSS art. 19.3 and DT 38: revaluation 3.5% + 1.2 points.
+    maxBase: roundMoney(5101.20 * 1.047),
+    // DT 42 worker share 4.7/28.3, rounded to 2 decimal percentage points.
+    solidarity: [1.38, 1.50, 1.75].map(rate => roundMoney(rate * 4.70 / 28.30)),
+    provisional: true }
 };
 
 const monthNames = [
@@ -320,6 +337,32 @@ const el = {
   includeExtra: document.querySelector("#includeExtra"),
   irpf: document.querySelector("#irpf"),
   socialSecurity: document.querySelector("#socialSecurity"),
+  ssMode: document.querySelector("#ssMode"),
+  ssPercentWrap: document.querySelector("#ssPercentWrap"),
+  ssAmountWrap: document.querySelector("#ssAmountWrap"),
+  ssBasesWrap: document.querySelector("#ssBasesWrap"),
+  ssModeHint: document.querySelector("#ssModeHint"),
+  ssAmount: document.querySelector("#ssAmount"),
+  ssUnemployment: document.querySelector("#ssUnemployment"),
+  ssExtraProrata: document.querySelector("#ssExtraProrata"),
+  ssBaseCC: document.querySelector("#ssBaseCC"),
+  ssBaseCP: document.querySelector("#ssBaseCP"),
+  ssUncapped: document.querySelector("#ssUncapped"),
+  ssAdjustments: document.querySelector("#ssAdjustments"),
+  irpfBase: document.querySelector("#irpfBase"),
+  priorYearArrears: document.querySelector("#priorYearArrears"),
+  vacationManualWrap: document.querySelector("#vacationManualWrap"),
+  vacationEstimateWrap: document.querySelector("#vacationEstimateWrap"),
+  vacationAverageWrap: document.querySelector("#vacationAverageWrap"),
+  vacationHistoryWrap: document.querySelector("#vacationHistoryWrap"),
+  vacationAveragePreview: document.querySelector("#vacationAveragePreview"),
+  hasIT: document.querySelector("#hasIT"),
+  itOptions: document.querySelector("#itOptions"),
+  itDays: document.querySelector("#itDays"),
+  itAverage: document.querySelector("#itAverage"),
+  itManualTotal: document.querySelector("#itManualTotal"),
+  vacationHistory: Array.from({length: 6}, (_, i) => document.querySelector("#vacationMonth" + (i + 1))),
+  vacationHistoryLabels: Array.from({length: 6}, (_, i) => document.querySelector("#vacationLabel" + (i + 1))),
   usualGuards: document.querySelector("#usualGuards"),
   scope: document.querySelector("#scope"),
   recalculateHoursBtn: document.querySelector("#recalculateHoursBtn"),
@@ -446,6 +489,7 @@ function handleChange(event) {
     el.extraFraction.value = "100";
     el.extraManualAmount.value = "";
     el.arrears.value = "";
+    resetMonthlyDeductionsAndAbsences();
     syncExtraPay(true);
     updateMonthLabels();
     renderCalendar();
@@ -550,14 +594,29 @@ function resetAll() {
   el.scope.value = "hospital";
   el.irpf.value = "17";
   el.socialSecurity.value = String(socialSecurityDefaults.rate);
-  el.vacationDays.value = "0";
-  el.averageGuardAmount.value = "1200";
+  el.ssMode.value = "auto";
+  el.ssUnemployment.value = socialSecurityDefaults.unemployment.toFixed(2);
+  resetMonthlyDeductionsAndAbsences();
   el.vacationOptions.classList.add("hidden");
   syncGuardMonth(true);
   syncExtraPay(true);
   updateMonthLabels();
   renderCalendar();
   calculate();
+}
+
+function resetMonthlyDeductionsAndAbsences() {
+  // Values taken from a particular payslip must not silently follow a new period.
+  for (const field of [el.ssAmount, el.ssExtraProrata, el.ssBaseCC, el.ssBaseCP,
+    el.ssUncapped, el.ssAdjustments, el.irpfBase, el.priorYearArrears, el.averageGuardAmount,
+    el.itAverage, el.itManualTotal, ...el.vacationHistory]) field.value = "";
+  el.hasVacation.checked = false;
+  el.includeVacationProration.checked = false;
+  el.vacationDays.value = "0";
+  el.manualProration.value = "0";
+  el.prorationMode.value = "manual";
+  el.hasIT.checked = false;
+  el.itDays.value = "0";
 }
 
 function syncGuardMonth(force) {
@@ -872,6 +931,57 @@ function syncPayOptions() {
   el.projectedIsland.placeholder = String(islandAllowance[el.island.value] ?? "");
   el.extraOptions.classList.toggle("hidden", !el.includeExtra.checked);
   el.historicalExtraWrap.classList.toggle("hidden", is2027);
+  syncDeductionOptions();
+  syncAbsenceOptions();
+}
+
+function getSSMode() {
+  const mode = el.ssMode.value;
+  return ["bases", "percent", "amount"].includes(mode) ? mode
+    : (el.year.value === "2027" ? "bases" : "percent");
+}
+
+function getSSRules() {
+  return socialSecurityRules[toNumber(el.year.value)];
+}
+
+function syncDeductionOptions() {
+  const mode = getSSMode();
+  el.ssPercentWrap.classList.toggle("hidden", mode !== "percent");
+  el.ssAmountWrap.classList.toggle("hidden", mode !== "amount");
+  el.ssBasesWrap.classList.toggle("hidden", mode !== "bases");
+  const rules = getSSRules();
+  el.ssModeHint.textContent = rules
+    ? "Bases estimadas con prorrata de extras y guardias cobradas. MEI " + formatPercent(rules.meiRate) +
+      (rules.provisional ? " · parámetros 2027 provisionales." : ".") : "";
+}
+
+function getDaysInPayrollMonth() {
+  return new Date(toNumber(el.year.value), toNumber(el.month.value), 0).getDate();
+}
+
+function getSixMonthAverage(fields) {
+  if (fields.some(field => field.value === "" || !Number.isFinite(Number(field.value)) || Number(field.value) < 0)) return null;
+  return fields.reduce((sum, field) => sum + Number(field.value), 0) / 6;
+}
+
+function syncAbsenceOptions() {
+  const active = el.hasVacation.checked && el.includeVacationProration.checked;
+  const mode = el.prorationMode.value;
+  el.vacationOptions.classList.toggle("hidden", !el.hasVacation.checked);
+  el.vacationManualWrap.classList.toggle("hidden", !active || mode !== "manual");
+  el.vacationEstimateWrap.classList.toggle("hidden", !active);
+  el.vacationAverageWrap.classList.toggle("hidden", mode !== "estimate");
+  el.vacationHistoryWrap.classList.toggle("hidden", !active || mode !== "history");
+  el.vacationDays.max = String(getDaysInPayrollMonth());
+  el.itDays.max = String(getDaysInPayrollMonth());
+  el.itOptions.classList.toggle("hidden", !el.hasIT.checked);
+  el.vacationHistoryLabels.forEach((label, i) => {
+    const date = new Date(toNumber(el.year.value), toNumber(el.month.value) - 2 - i, 1);
+    label.textContent = periodLabel(date.getFullYear(), date.getMonth() + 1);
+  });
+  const avg = getSixMonthAverage(el.vacationHistory);
+  el.vacationAveragePreview.textContent = avg === null ? "Completa los seis importes." : "Media mensual: " + formatCurrency(avg);
 }
 
 function getCalculationNotice() {
@@ -886,12 +996,25 @@ function getCalculationNotice() {
       notes.push(el.projectedIsland.value !== "" ? "Insularidad manual" : "Insularidad: referencia 2026");
     }
     if (guardProjection) notes.push("Tarifas de guardia 2027 estimadas");
-    notes.push("Deducciones simplificadas");
+    // Deductions are indicated separately below, independent of salary sources.
   }
   if (sortedGuards().some(guard => guard.date.startsWith("2025-") && requiresAutomaticRate(guard))) {
     notes.push("Guardias 2025 aproximadas con tarifas 2026");
   }
-  if (toNumber(el.arrears.value) > 0) notes.push("Atrasos manuales; deducciones aproximadas");
+  const ssMode = getSSMode();
+  if (ssMode === "bases") {
+    notes.push("SS estimada por bases; guardias cobradas como aproximación de devengo" +
+      (getSSRules()?.provisional ? "; límites y tipos 2027 provisionales" : ""));
+    if (el.ssBaseCC.value !== "" || el.ssBaseCP.value !== "") notes.push("Base(s) SS introducida(s); ajusta retribución sin tope si procede");
+  } else if (ssMode === "amount") notes.push("SS manual");
+  else notes.push("SS: porcentaje sobre bruto (aproximación)");
+  if (el.hasVacation.checked && el.includeVacationProration.checked && el.prorationMode.value !== "manual") {
+    notes.push("Vacaciones: media de 6 meses; días naturales estimados");
+  }
+  if (el.hasIT.checked && toNumber(el.itDays.value) > 0) notes.push("IT: bruto conjunto estimado o manual; bases reales/cuota manual para precisión");
+  if (toNumber(el.arrears.value) > 0) notes.push(ssMode === "bases"
+    ? "Atrasos excluidos de la base SS del mes; añade cuotas específicas si procede"
+    : "Atrasos manuales; deducciones aproximadas");
   return notes.join(" · ");
 }
 
@@ -929,12 +1052,19 @@ function calculate() {
     clearResults(message);
     return;
   }
+  const result = computePayroll();
+  if (result.irpfDetail && result.irpfDetail.ordinaryBase > result.gross - result.irpfDetail.priorYearArrears + 0.005) {
+    const message = "La base IRPF ordinaria supera el bruto del ejercicio.";
+    showWarning(message, true);
+    clearResults(message);
+    return;
+  }
   const notice = getCalculationNotice();
   el.resultStatus.classList.toggle("hidden", !notice);
   el.resultStatus.textContent = notice;
   el.copyBtn.disabled = false;
   el.printBtn.disabled = false;
-  renderResults(computePayroll());
+  renderResults(result);
 }
 
 function clearResults(message) {
@@ -961,11 +1091,21 @@ function computePayroll() {
   const vacationProration = getVacationProrationAmount();
   const extraPay = getExtraPay(profile, resident, el.includeExtra.checked);
   const arrears = roundMoney(safePositive(toNumber(el.arrears.value)));
-  const gross = getGrossTotal(fixed, guardTotals.total, vacationProration, extraPay) + arrears;
-  const socialSecurityRate = safePositive(toNumber(el.socialSecurity.value));
-  const socialSecurity = getSocialSecurityAmount(gross, socialSecurityRate);
+  const it = getITAdjustment(fixed);
+  const gross = getGrossTotal(fixed, guardTotals.total, vacationProration, extraPay) + arrears + (it?.adjustment || 0);
+  const ssMode = getSSMode();
+  const ssDetail = ssMode === "bases" ? getSocialSecurityBreakdown(profile, resident, fixed, guardTotals.total, vacationProration, it) : null;
+  const socialSecurity = ssDetail ? ssDetail.total : ssMode === "amount"
+    ? roundMoney(toNumber(el.ssAmount.value)) : getSocialSecurityAmount(gross, safePositive(toNumber(el.socialSecurity.value)));
+  const socialSecurityRate = ssDetail ? ssDetail.rate : ssMode === "amount"
+    ? (gross > 0 ? 100 * socialSecurity / gross : 0) : safePositive(toNumber(el.socialSecurity.value));
   const irpfRate = safePositive(toNumber(el.irpf.value));
-  const irpf = getIrpfAmount(gross, irpfRate);
+  const priorYearArrears = roundMoney(safePositive(toNumber(el.priorYearArrears.value)));
+  const ordinaryBase = el.irpfBase.value === "" ? gross - priorYearArrears : toNumber(el.irpfBase.value);
+  const irpfDetail = priorYearArrears > 0 || el.irpfBase.value !== ""
+    ? { ordinaryBase, priorYearArrears, ordinary: roundMoney(getIrpfAmount(ordinaryBase, irpfRate)),
+        prior: roundMoney(getIrpfAmount(priorYearArrears, 15)) } : null;
+  const irpf = irpfDetail ? irpfDetail.ordinary + irpfDetail.prior : getIrpfAmount(gross, irpfRate);
   const net = getNetTotal(gross, socialSecurity, irpf);
 
   return {
@@ -976,6 +1116,10 @@ function computePayroll() {
     extraPay,
     // Keep the shape of legacy calculations when no arrears are present.
     ...(arrears > 0 ? { arrears } : {}),
+    ...(it ? { it } : {}),
+    ...(ssDetail ? { ssDetail } : {}),
+    ...(ssMode === "amount" ? { ssManual: true } : {}),
+    ...(irpfDetail ? { irpfDetail } : {}),
     gross,
     socialSecurity,
     socialSecurityRate,
@@ -1043,6 +1187,54 @@ function getGrossTotal(fixed, guards, vacationProration, extraPay) {
 
 function getSocialSecurityAmount(gross, rate) {
   return gross * rate / 100;
+}
+
+function getEstimatedExtraProrata(profile, residency) {
+  if (el.ssExtraProrata.value !== "") return toNumber(el.ssExtraProrata.value);
+  const table = getPayrollSalaryTable(profile);
+  if (!table?.enabled) return 0;
+  const full = getBaseSalary(profile, residency) + getTrainingSupplement(profile, residency);
+  // 2026 historical: two reduced extras except December 2026 onwards.
+  // The full entitlement/retrospective regularisation may differ; adjustable.
+  const explicit = el.year.value === "2026" && ["full", "historical"].includes(el.extraMode.value) ? el.extraMode.value : null;
+  const fullEntitlement = explicit ? explicit === "full" : getPayrollDate() >= extraPayRules.fullPaymentFrom;
+  const extra = fullEntitlement ? full : table.extraPay[residency];
+  return roundMoney(extra * 2 / 12);
+}
+
+function getSolidarityAmount(uncapped, maximum, rates) {
+  const excess = Math.max(0, uncapped - maximum);
+  const portions = [
+    Math.min(excess, maximum * 0.10),
+    Math.min(Math.max(excess - maximum * 0.10, 0), maximum * 0.40),
+    Math.max(excess - maximum * 0.50, 0)
+  ];
+  return roundMoney(portions.reduce((sum, amount, i) => sum + roundMoney(amount * rates[i] / 100), 0));
+}
+
+function getSocialSecurityBreakdown(profile, residency, fixed, paidGuards, vacation, it) {
+  const rules = getSSRules();
+  const prorata = getEstimatedExtraProrata(profile, residency);
+  // Ordinary guard shifts, not statutory overtime. Use payroll receipts as an
+  // approximation only: real devengo, IT, and arrears may use other periods.
+  const estimate = roundMoney(fixed + paidGuards + vacation + (it?.adjustment || 0) + prorata);
+  const uncapped = el.ssUncapped.value === "" ? estimate : toNumber(el.ssUncapped.value);
+  const ccBase = el.ssBaseCC.value === "" ? Math.min(rules.maxBase, Math.max(rules.minCC, uncapped)) : toNumber(el.ssBaseCC.value);
+  const cpBase = el.ssBaseCP.value === "" ? Math.min(rules.maxBase, Math.max(rules.minCP, uncapped)) : toNumber(el.ssBaseCP.value);
+  const unemploymentRate = el.ssUnemployment.value === "1.55" ? 1.55 : socialSecurityDefaults.unemployment;
+  const cc = roundMoney(ccBase * rules.ccRate / 100);
+  const mei = roundMoney(ccBase * rules.meiRate / 100);
+  const unemployment = roundMoney(cpBase * unemploymentRate / 100);
+  const training = roundMoney(cpBase * rules.trainingRate / 100);
+  const bothBasesBelowCap = el.ssBaseCC.value !== "" && el.ssBaseCP.value !== "" &&
+    ccBase < rules.maxBase && cpBase < rules.maxBase;
+  const solidarity = el.ssUncapped.value === "" && bothBasesBelowCap
+    ? 0 : getSolidarityAmount(uncapped, rules.maxBase, rules.solidarity);
+  const adjustments = roundMoney(safePositive(toNumber(el.ssAdjustments.value)));
+  const total = roundMoney(cc + mei + unemployment + training + solidarity + adjustments);
+  return { ccBase, cpBase, uncapped, prorata, cc, mei, unemployment, training, solidarity, adjustments, total,
+    rate: roundMoney(rules.ccRate + rules.meiRate + unemploymentRate + rules.trainingRate),
+    meiRate: rules.meiRate, unemploymentRate, provisional: rules.provisional };
 }
 
 function getIrpfAmount(gross, rate) {
@@ -1191,8 +1383,22 @@ function getVacationProrationAmount() {
   if (!el.hasVacation.checked || !el.includeVacationProration.checked) return 0;
   if (el.prorationMode.value === "manual") return safePositive(toNumber(el.manualProration.value));
   const days = safePositive(toNumber(el.vacationDays.value));
-  const daysInMonth = new Date(toNumber(el.year.value), toNumber(el.month.value), 0).getDate();
-  return safePositive(toNumber(el.averageGuardAmount.value)) * days / daysInMonth;
+  const mean = el.prorationMode.value === "history" ? getSixMonthAverage(el.vacationHistory) : toNumber(el.averageGuardAmount.value);
+  // The partial-month divisor is an estimate; preserve original non-rounded calculation.
+  return safePositive(mean) * days / getDaysInPayrollMonth();
+}
+
+function getITAdjustment(fixed) {
+  if (!el.hasIT.checked || toNumber(el.itDays.value) <= 0) return null;
+  const days = toNumber(el.itDays.value);
+  const fraction = days / getDaysInPayrollMonth();
+  const replacedFixed = roundMoney(fixed * fraction);
+  const manual = el.itManualTotal.value !== "";
+  const average = toNumber(el.itAverage.value);
+  const total = manual ? roundMoney(toNumber(el.itManualTotal.value))
+    : roundMoney(replacedFixed + average * fraction);
+  // Replace, rather than add, the fixed pay corresponding to the IT days.
+  return { days, replacedFixed, total, adjustment: roundMoney(total - replacedFixed), manual, average };
 }
 
 function renderResults(result) {
@@ -1216,13 +1422,21 @@ function renderResults(result) {
     metrics.push(["Horas ordinarias/manuales", formatHours(result.guards.ordinaryManualHours)]);
   }
   if (result.vacationProration > 0) metrics.push(["Prorrateo vacaciones", formatCurrency(result.vacationProration)]);
+  if (result.it) metrics.push(["Ajuste bruto IT", formatCurrency(result.it.adjustment)]);
+  if (result.ssDetail) {
+    metrics.push(["Base CC estimada / manual", formatCurrency(result.ssDetail.ccBase)]);
+    metrics.push(["Base CP estimada / manual", formatCurrency(result.ssDetail.cpBase)]);
+    metrics.push(["Prorrata extra en base SS", formatCurrency(result.ssDetail.prorata)]);
+    metrics.push(["MEI (incluido)", formatCurrency(result.ssDetail.mei)]);
+    if (result.ssDetail.solidarity > 0) metrics.push(["Solidaridad (incluida)", formatCurrency(result.ssDetail.solidarity)]);
+  }
   if (result.extraPay > 0) metrics.push([getExtraPayMode() === "full" ? "Paga extra íntegra" : "Paga extra", formatCurrency(result.extraPay)]);
   if (result.arrears > 0) metrics.push(["Atrasos (manual)", formatCurrency(result.arrears)]);
 
   metrics.push(
     ["Bruto total", formatCurrency(result.gross), "total"],
-    [`Seguridad Social ${formatPercent(result.socialSecurityRate)}`, `-${formatCurrency(result.socialSecurity)}`],
-    [`IRPF aplicado ${formatPercent(result.irpfRate)}`, `-${formatCurrency(result.irpf)}`],
+    [result.ssDetail ? "Seguridad Social (por bases)" : result.ssManual ? "Seguridad Social (manual)" : `Seguridad Social ${formatPercent(result.socialSecurityRate)}`, `-${formatCurrency(result.socialSecurity)}`],
+    [`IRPF aplicado ${formatPercent(result.irpfRate)}${result.irpfDetail?.priorYearArrears ? " + atrasos 15%" : ""}`, `-${formatCurrency(result.irpf)}`],
     ["Neto estimado", formatCurrency(result.net), "total"]
   );
 
@@ -1254,7 +1468,10 @@ function buildSummary(result) {
   const extraText = result.extraPay > 0 ? ` · Extra ${formatCurrency(result.extraPay)} (${getExtraPayLabel()})` : "";
   const arrearsText = result.arrears > 0 ? ` · Atrasos manuales ${formatCurrency(result.arrears)}` : "";
   const vacationText = result.vacationProration > 0 ? ` · Prorrateo vacaciones ${formatCurrency(result.vacationProration)}` : "";
-  return `${resident} ${island}${guardRText} · nómina ${payroll} · guardias ${guards} · ${guardText}${partialText}${extraText}${arrearsText}${vacationText} · IRPF ${formatPercent(result.irpfRate)} · bruto estimado ${formatCurrency(result.gross)} · neto estimado ${formatCurrency(result.net)}.${notice ? " " + notice + "." : ""}`;
+  const itText = result.it ? ` · Ajuste IT ${formatCurrency(result.it.adjustment)}` : "";
+  const ssText = ` · SS ${formatCurrency(result.socialSecurity)}${result.ssDetail ? " (base CC " + formatCurrency(result.ssDetail.ccBase) + "; MEI " + formatCurrency(result.ssDetail.mei) + ")" : ""}`;
+  const priorText = result.irpfDetail?.priorYearArrears ? " + atrasos de ejercicios anteriores al 15%" : "";
+  return `${resident} ${island}${guardRText} · nómina ${payroll} · guardias ${guards} · ${guardText}${partialText}${extraText}${arrearsText}${vacationText}${itText}${ssText} · IRPF ${formatPercent(result.irpfRate)}${priorText} · bruto estimado ${formatCurrency(result.gross)} · neto estimado ${formatCurrency(result.net)}.${notice ? " " + notice + "." : ""}`;
 }
 
 function renderPrintSummary(result) {
@@ -1275,11 +1492,26 @@ function renderPrintSummary(result) {
     ["Horas especiales", formatHours(result.guards.specialHours), 0]
   ];
   if (result.guards.ordinaryManualAmount > 0) devengos.push(["Turnos manuales/ordinarios", formatHours(result.guards.ordinaryManualHours), result.guards.ordinaryManualAmount]);
-  if (result.vacationProration > 0) devengos.push(["Prorrateo vacaciones", `${formatInputNumber(toNumber(el.vacationDays.value))} días`, result.vacationProration]);
+  if (result.vacationProration > 0) devengos.push(["Prorrateo vacaciones", el.prorationMode.value === "manual" ? "Manual" : `${formatInputNumber(toNumber(el.vacationDays.value))} días; media 6 meses`, result.vacationProration]);
+  if (result.it) devengos.push(["Ajuste bruto IT", `${result.it.days} días; sustituye fijo proporcional`, result.it.adjustment]);
   if (result.extraPay > 0) devengos.push(["Paga extra", getExtraPayLabel(), result.extraPay]);
   if (result.arrears > 0) devengos.push(["Atrasos", "Importe manual", result.arrears]);
   devengos.push(["Total devengado", "Bruto total", result.gross]);
 
+  const ssLabel = result.ssDetail ? "Por bases" : result.ssManual ? "Manual" : formatPercent(result.socialSecurityRate);
+  const deductions = result.ssDetail ? [
+    ["Contingencias comunes", formatCurrency(result.ssDetail.ccBase) + " × 4,70%", result.ssDetail.cc],
+    ["MEI", formatPercent(result.ssDetail.meiRate), result.ssDetail.mei],
+    ["Desempleo", formatCurrency(result.ssDetail.cpBase) + " × " + formatPercent(result.ssDetail.unemploymentRate), result.ssDetail.unemployment],
+    ["Formación profesional", "0,10%", result.ssDetail.training],
+    ...(result.ssDetail.solidarity > 0 ? [["Solidaridad", "Exceso base máxima", result.ssDetail.solidarity]] : []),
+    ...(result.ssDetail.adjustments > 0 ? [["Cuotas SS adicionales", "Manual", result.ssDetail.adjustments]] : []),
+    ["Total Seguridad Social", "Incluye las cuotas anteriores", result.socialSecurity]
+  ] : [["Seguridad Social", ssLabel, result.socialSecurity]];
+  if (result.irpfDetail) {
+    deductions.push(["IRPF ordinario", formatCurrency(result.irpfDetail.ordinaryBase) + " × " + formatPercent(result.irpfRate), result.irpfDetail.ordinary]);
+    if (result.irpfDetail.priorYearArrears > 0) deductions.push(["IRPF atrasos anteriores", "15%", result.irpfDetail.prior]);
+  } else deductions.push(["IRPF", formatPercent(result.irpfRate), result.irpf]);
   el.printSummary.innerHTML = `
     <div class="print-header">
       <img class="print-logo" src="assets/favicon.svg" alt="">
@@ -1302,7 +1534,7 @@ function renderPrintSummary(result) {
         ${sortedGuards().some(guard => getGuardResidency(guard, resident) !== resident)
           ? `<tr><th>R guardias</th><td colspan="3">${[...new Set(sortedGuards().map(guard => getGuardResidency(guard, resident)))].join(" / ")}</td></tr>` : ""}
         <tr><th>Isla</th><td>${el.island.value}</td><th>Ámbito</th><td>${scopeLabels[el.scope.value]}</td></tr>
-        <tr><th>IRPF</th><td>${formatPercent(result.irpfRate)}</td><th>Seguridad Social</th><td>${formatPercent(result.socialSecurityRate)}</td></tr>
+        <tr><th>IRPF</th><td>${formatPercent(result.irpfRate)}</td><th>Seguridad Social</th><td>${ssLabel}</td></tr>
       </tbody>
     </table>
 
@@ -1318,8 +1550,7 @@ function renderPrintSummary(result) {
     <table>
       <thead><tr><th>Concepto</th><th>Base o porcentaje</th><th>Importe</th></tr></thead>
       <tbody>
-        <tr><td>Seguridad Social</td><td>${formatPercent(result.socialSecurityRate)}</td><td>${formatCurrency(result.socialSecurity)}</td></tr>
-        <tr><td>IRPF</td><td>${formatPercent(result.irpfRate)}</td><td>${formatCurrency(result.irpf)}</td></tr>
+        ${deductions.map(([concept, detail, amount]) => `<tr><td>${concept}</td><td>${detail}</td><td>${formatCurrency(amount)}</td></tr>`).join("")}
         <tr><td>Total deducciones</td><td></td><td>${formatCurrency(result.socialSecurity + result.irpf)}</td></tr>
       </tbody>
     </table>
@@ -1344,22 +1575,61 @@ async function copySummary() {
 }
 
 function validateInputs() {
+  const mode = getSSMode();
+  const vacationActive = el.hasVacation.checked && el.includeVacationProration.checked;
+  const vacationEstimated = vacationActive && ["estimate", "history"].includes(el.prorationMode.value);
   const numericFields = [
     [el.irpf, "IRPF"],
-    [el.socialSecurity, "Seguridad Social"],
     [el.usualGuards, "Guardias habituales"],
-    [el.manualProration, "Prorrateo manual"],
-    [el.vacationDays, "Días vacaciones"],
-    [el.averageGuardAmount, "Media guardias"]
+    ...(vacationActive && el.prorationMode.value === "manual" ? [[el.manualProration, "Prorrateo manual"]] : []),
+    ...(vacationEstimated ? [[el.vacationDays, "Días vacaciones"]] : []),
+    ...(vacationEstimated && el.prorationMode.value === "estimate" ? [[el.averageGuardAmount, "Media guardias"]] : []),
+    ...(mode === "percent" ? [[el.socialSecurity, "Seguridad Social"]] : [])
   ];
 
   for (const [field, label] of numericFields) {
     if (toNumber(field.value) < 0) return { ok: false, message: `${label}: no puede ser negativo.` };
   }
 
+  const days = getDaysInPayrollMonth();
+  const vacationDays = vacationActive ? toNumber(el.vacationDays.value) : 0;
+  const itDays = el.hasIT.checked ? toNumber(el.itDays.value) : 0;
+  if (![vacationDays, itDays].every(n => Number.isInteger(n) && n >= 0 && n <= days) || vacationDays + itDays > days) {
+    return { ok: false, message: "Días de vacaciones e IT: no pueden superar los días del mes." };
+  }
+  if (vacationEstimated && vacationDays > 0 && (el.prorationMode.value === "history"
+    ? getSixMonthAverage(el.vacationHistory) === null : el.averageGuardAmount.value === "")) {
+    return { ok: false, message: "Introduce la media de guardias o los seis importes anteriores (0 si procede)." };
+  }
+  if (itDays > 0 && vacationActive && el.prorationMode.value === "manual" && toNumber(el.manualProration.value) > 0 && vacationDays === 0) {
+    return { ok: false, message: "Indica días de vacaciones si también hay IT; no dupliques días." };
+  }
+  if (el.hasIT.checked && itDays > 0 && el.itManualTotal.value === "" && el.itAverage.value === "") {
+    return { ok: false, message: "Introduce media de guardias previa a la IT o el bruto conjunto manual." };
+  }
+  if (mode === "amount" && el.ssAmount.value === "") {
+    return { ok: false, message: "Introduce la cuota total de Seguridad Social." };
+  }
+  if (mode === "percent" && (el.socialSecurity.value === "" || toNumber(el.socialSecurity.value) > 20)) {
+    return { ok: false, message: "Seguridad Social: porcentaje entre 0 y 20." };
+  }
+  if (toNumber(el.priorYearArrears.value) > toNumber(el.arrears.value)) {
+    return { ok: false, message: "Los atrasos de ejercicios anteriores no pueden superar los atrasos totales." };
+  }
   // Optional monetary fields: blank means use the documented reference.
   const optional = [
     [el.arrears, "Atrasos", 0, Infinity],
+    [el.priorYearArrears, "Atrasos anteriores", 0, Infinity],
+    [el.irpfBase, "Base IRPF", 0, Infinity],
+    ...(mode === "amount" ? [[el.ssAmount, "Cuota SS", 0, Infinity]] : []),
+    ...(mode === "bases" ? [
+      [el.ssExtraProrata, "Prorrata cotización", 0, Infinity],
+      [el.ssBaseCC, "Base CC", 0, getSSRules()?.maxBase || Infinity],
+      [el.ssBaseCP, "Base CP", 0, getSSRules()?.maxBase || Infinity],
+      [el.ssUncapped, "Base sin tope", 0, Infinity],
+      [el.ssAdjustments, "Cuotas adicionales", 0, Infinity]
+    ] : []),
+    ...(el.hasIT.checked ? [[el.itAverage, "Media IT", 0, Infinity], [el.itManualTotal, "Bruto IT manual", 0, Infinity]] : []),
     ...(uses2027Projection() ? [[el.projectionIncrease, "Subida simulada", 0, 4.5]] : []),
     ...(el.year.value === "2027" ? [[el.projectedBase, "Sueldo base", 0.01, Infinity], [el.projectedIsland, "Insularidad", 0, Infinity]] : []),
     ...(el.includeExtra.checked ? [[el.extraFraction, "Devengo extra", 0, 100], [el.extraManualAmount, "Extra manual", 0, Infinity]] : [])
@@ -1380,7 +1650,7 @@ function validateInputs() {
     }
   }
 
-  if (toNumber(el.irpf.value) > 60) return { ok: false, message: "IRPF superior al 60%. Revísalo antes de calcular." };
+  if (el.irpf.value === "" || toNumber(el.irpf.value) > 60) return { ok: false, message: "IRPF: introduce un porcentaje entre 0 y 60." };
   return { ok: true };
 }
 
@@ -1547,7 +1817,7 @@ function formatHours(value) {
 }
 
 function formatPercent(value) {
-  return `${new Intl.NumberFormat("es-ES", { maximumFractionDigits: 1 }).format(value || 0)}%`;
+  return `${new Intl.NumberFormat("es-ES", { maximumFractionDigits: 2 }).format(value || 0)}%`;
 }
 
 function formatInputNumber(value) {
