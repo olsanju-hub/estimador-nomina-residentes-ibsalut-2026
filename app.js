@@ -91,8 +91,64 @@ const payrollDataMeta = {
   fifthGuardRule: "Las guardias 5.ª y siguientes usan el tramo oficial si el día no es especial. En días especiales se prioriza la tarifa especial."
 };
 
-// A revision is selected by date of payroll or performance, never by the
-// currently selected calendar year alone. Pending data must not fall back.
+// 2027 minimum training grades are binding from 01-01-2027 (RD 951/2026).
+// The uniform 4.5% uplift is a simulation, not the official IB-Salut table.
+// The additional 0.5% of 2026 has not been applied automatically.
+const projection2027 = {
+  generalIncreasePercent: 4.5,
+  trainingPercent: { R1: 18, R2: 28, R3: 38, R4: 48, R5: 58 },
+  source: "RD 951/2026 art. único.5; RDL 37/2026 art. 1; tablas IB-Salut 2026",
+  referenceDate: "2026-12-31"
+};
+
+function roundMoney(value) {
+  return Math.round((value + Number.EPSILON) * 100) / 100;
+}
+
+function getProjectionPercent() {
+  const raw = el.projectionIncrease.value;
+  return raw === "" ? projection2027.generalIncreasePercent : toNumber(raw);
+}
+
+function project2027Revision(revision) {
+  const factor = 1 + getProjectionPercent() / 100;
+  const profile2026 = salaryTables.facultativo;
+  const manualBase = el.projectedBase.value !== "";
+  const baseSalary = {}, trainingComplement = {}, monthlyBaseTotal = {}, extraPay = {};
+  const yearlyRates = {};
+  for (const [r, percent] of Object.entries(projection2027.trainingPercent)) {
+    baseSalary[r] = roundMoney(manualBase ? toNumber(el.projectedBase.value) : profile2026.baseSalary[r] * factor);
+    trainingComplement[r] = roundMoney(baseSalary[r] * percent / 100);
+    monthlyBaseTotal[r] = roundMoney(baseSalary[r] + trainingComplement[r]);
+    extraPay[r] = monthlyBaseTotal[r];
+    const historical = guardRates.facultyResident[r];
+    yearlyRates[r] = {
+      normal: {
+        weekday: roundMoney(historical.normal.weekday * factor),
+        holiday: roundMoney(historical.normal.holiday * factor)
+      },
+      fifthAndFollowing: {
+        weekday: roundMoney(historical.fifthAndFollowing.weekday * factor),
+        holiday: roundMoney(historical.fifthAndFollowing.holiday * factor)
+      },
+      special: roundMoney(historical.special * factor)
+    };
+  }
+  return {
+    ...revision,
+    salaryTables: {
+      facultativo: { enabled: true, label: profile2026.label, source: projection2027.source,
+        baseSalary, trainingComplement, monthlyBaseTotal, extraPay },
+      eir: salaryTables.eir
+    },
+    // Residence amounts are a 2026 reference, not a presumed 2027 increase.
+    islandAllowance,
+    guardRates: { facultyResident: yearlyRates }
+  };
+}
+
+// A revision is selected by payroll/performance date. Projection and actual
+// table remain separate so that a future official revision can replace it.
 const payrollRevisions = [
   {
     validFrom: "2026-01-01", validThrough: "2026-12-31",
@@ -101,13 +157,14 @@ const payrollRevisions = [
   },
   {
     validFrom: "2027-01-01", validThrough: "2027-12-31",
-    status: "pending", source: null,
+    status: "projection", source: projection2027.source,
     salaryTables: null, islandAllowance: null, guardRates: null
   }
 ];
 
 function getPayrollRevision(date) {
-  return payrollRevisions.find(revision => date >= revision.validFrom && date <= revision.validThrough) || null;
+  const revision = payrollRevisions.find(item => date >= item.validFrom && date <= item.validThrough) || null;
+  return revision?.status === "projection" ? project2027Revision(revision) : revision;
 }
 
 function getPayrollDate() {
@@ -132,7 +189,8 @@ function getGuardRevision(date) {
 
 const extraPayRules = {
   months: [6, 12],
-  source: "Tabla VI: paga extraordinaria por año de residencia."
+  fullPaymentFrom: "2026-12-01",
+  source: "RD 1146/2006 art. 7.2 y comunicado SIMEBAL 21-12-2026; tabla VI histórica."
 };
 
 const specialDays = {
@@ -238,6 +296,18 @@ const el = {
   guardYear: document.querySelector("#guardYear"),
   guardResidencyYear: document.querySelector("#guardResidencyYear"),
   resultStatus: document.querySelector("#resultStatus"),
+  projectionWrap: document.querySelector("#projectionWrap"),
+  projectionIncrease: document.querySelector("#projectionIncrease"),
+  projectionBaseWrap: document.querySelector("#projectionBaseWrap"),
+  projectedBase: document.querySelector("#projectedBase"),
+  projectionIslandWrap: document.querySelector("#projectionIslandWrap"),
+  projectedIsland: document.querySelector("#projectedIsland"),
+  extraOptions: document.querySelector("#extraOptions"),
+  historicalExtraWrap: document.querySelector("#historicalExtraWrap"),
+  extraMode: document.querySelector("#extraMode"),
+  extraFraction: document.querySelector("#extraFraction"),
+  extraManualAmount: document.querySelector("#extraManualAmount"),
+  arrears: document.querySelector("#arrears"),
   guardMonth: document.querySelector("#guardMonth"),
   customGuardMonth: document.querySelector("#customGuardMonth"),
   guardMonthControls: document.querySelector("#guardMonthControls"),
@@ -361,6 +431,7 @@ function handleInput(event) {
     return;
   }
 
+  if (target.id === "projectionIncrease") renderGuardList();
   calculate();
 }
 
@@ -369,12 +440,18 @@ function handleChange(event) {
 
   if (target.id === "month" || target.id === "year") {
     syncGuardMonth(false);
-    syncExtraPay(false);
+    // Manual extra selection is local to the selected month, not sticky across months.
+    state.extraTouched = false;
+    el.extraMode.value = "auto";
+    el.extraFraction.value = "100";
+    el.extraManualAmount.value = "";
+    el.arrears.value = "";
+    syncExtraPay(true);
     updateMonthLabels();
     renderCalendar();
   }
 
-  if (target.id === "residencyYear" || target.id === "profile" || target.id === "guardResidencyYear") {
+  if (target.id === "residencyYear" || target.id === "profile" || target.id === "guardResidencyYear" || target.id === "projectionIncrease") {
     renderGuardList();
   }
 
@@ -401,6 +478,9 @@ function handleChange(event) {
   if (target.id === "scope") {
     updateCalendarHint();
   }
+
+  // Residence override is specific to an island; don't transfer it silently.
+  if (target.id === "island") el.projectedIsland.value = "";
 
   if (target.matches("[data-guard-scope]")) {
     const key = target.dataset.guardScope;
@@ -460,6 +540,13 @@ function resetAll() {
   el.guardMonthControls.classList.add("hidden");
   el.use2026RatesForPastGuards.checked = false;
   el.guardResidencyYear.value = "";
+  el.projectionIncrease.value = String(projection2027.generalIncreasePercent);
+  el.projectedBase.value = "";
+  el.projectedIsland.value = "";
+  el.extraMode.value = "auto";
+  el.extraFraction.value = "100";
+  el.extraManualAmount.value = "";
+  el.arrears.value = "";
   el.scope.value = "hospital";
   el.irpf.value = "17";
   el.socialSecurity.value = String(socialSecurityDefaults.rate);
@@ -773,7 +860,43 @@ function renderMoneyInput(guard, field, label) {
   `;
 }
 
+function uses2027Projection() {
+  return el.year.value === "2027" || getGuardPeriod().year === 2027;
+}
+
+function syncPayOptions() {
+  const is2027 = el.year.value === "2027";
+  el.projectionWrap.classList.toggle("hidden", !uses2027Projection());
+  el.projectionBaseWrap.classList.toggle("hidden", !is2027);
+  el.projectionIslandWrap.classList.toggle("hidden", !is2027);
+  el.projectedIsland.placeholder = String(islandAllowance[el.island.value] ?? "");
+  el.extraOptions.classList.toggle("hidden", !el.includeExtra.checked);
+  el.historicalExtraWrap.classList.toggle("hidden", is2027);
+}
+
+function getCalculationNotice() {
+  const notes = [];
+  const revision = getPayrollRevision(getPayrollDate());
+  const guardProjection = sortedGuards().some(guard =>
+    requiresAutomaticRate(guard) && getGuardRevision(guard.date)?.status === "projection");
+  if (revision?.status === "projection" || guardProjection) {
+    notes.push(`2027 provisional: subida simulada ${formatPercent(getProjectionPercent())}; sin adicional IPC 2026`);
+    if (revision?.status === "projection") {
+      notes.push(el.projectedBase.value !== "" ? "Sueldo base manual" : "Sueldo base proyectado; formación mínima legal");
+      notes.push(el.projectedIsland.value !== "" ? "Insularidad manual" : "Insularidad: referencia 2026");
+    }
+    if (guardProjection) notes.push("Tarifas de guardia 2027 estimadas");
+    notes.push("Deducciones simplificadas");
+  }
+  if (sortedGuards().some(guard => guard.date.startsWith("2025-") && requiresAutomaticRate(guard))) {
+    notes.push("Guardias 2025 aproximadas con tarifas 2026");
+  }
+  if (toNumber(el.arrears.value) > 0) notes.push("Atrasos manuales; deducciones aproximadas");
+  return notes.join(" · ");
+}
+
 function calculate() {
+  syncPayOptions();
   const validation = validateInputs();
   if (!validation.ok) {
     showWarning(validation.message, true);
@@ -806,8 +929,9 @@ function calculate() {
     clearResults(message);
     return;
   }
-  el.resultStatus.classList.add("hidden");
-  el.resultStatus.textContent = "";
+  const notice = getCalculationNotice();
+  el.resultStatus.classList.toggle("hidden", !notice);
+  el.resultStatus.textContent = notice;
   el.copyBtn.disabled = false;
   el.printBtn.disabled = false;
   renderResults(computePayroll());
@@ -836,7 +960,8 @@ function computePayroll() {
   const guardTotals = getGuardsTotal(sortedGuards(), resident);
   const vacationProration = getVacationProrationAmount();
   const extraPay = getExtraPay(profile, resident, el.includeExtra.checked);
-  const gross = getGrossTotal(fixed, guardTotals.total, vacationProration, extraPay);
+  const arrears = roundMoney(safePositive(toNumber(el.arrears.value)));
+  const gross = getGrossTotal(fixed, guardTotals.total, vacationProration, extraPay) + arrears;
   const socialSecurityRate = safePositive(toNumber(el.socialSecurity.value));
   const socialSecurity = getSocialSecurityAmount(gross, socialSecurityRate);
   const irpfRate = safePositive(toNumber(el.irpf.value));
@@ -849,6 +974,8 @@ function computePayroll() {
     guards: guardTotals,
     vacationProration,
     extraPay,
+    // Keep the shape of legacy calculations when no arrears are present.
+    ...(arrears > 0 ? { arrears } : {}),
     gross,
     socialSecurity,
     socialSecurityRate,
@@ -867,16 +994,47 @@ function getTrainingSupplement(profile, residencyYear) {
 }
 
 function getIslandAllowance(island) {
-  return getPayrollRevision(getPayrollDate())?.islandAllowance?.[island] || 0;
+  const revision = getPayrollRevision(getPayrollDate());
+  if (revision?.status === "projection" && el.projectedIsland.value !== "") {
+    return roundMoney(safePositive(toNumber(el.projectedIsland.value)));
+  }
+  return revision?.islandAllowance?.[island] || 0;
 }
 
 function getFixedMonthlySalary(profile, residencyYear, island) {
   return getBaseSalary(profile, residencyYear) + getTrainingSupplement(profile, residencyYear) + getIslandAllowance(island);
 }
 
+function getExtraPayMode() {
+  if (el.extraManualAmount.value !== "") return "manual";
+  const date = getPayrollDate();
+  if (date.startsWith("2026-") && ["historical", "full"].includes(el.extraMode.value)) {
+    return el.extraMode.value;
+  }
+  return date >= extraPayRules.fullPaymentFrom ? "full" : "historical";
+}
+
+function getExtraFraction() {
+  return el.extraFraction.value === "" ? 100 : toNumber(el.extraFraction.value);
+}
+
 function getExtraPay(profile, residencyYear, includeExtraPay) {
   if (!includeExtraPay) return 0;
-  return getPayrollSalaryTable(profile)?.extraPay?.[residencyYear] || 0;
+  const table = getPayrollSalaryTable(profile);
+  if (!table?.enabled) return 0;
+  const mode = getExtraPayMode();
+  if (mode === "manual") return roundMoney(safePositive(toNumber(el.extraManualAmount.value)));
+  const full = mode === "full"
+    ? roundMoney(getBaseSalary(profile, residencyYear) + getTrainingSupplement(profile, residencyYear))
+    : table.extraPay?.[residencyYear] || 0;
+  return roundMoney(full * getExtraFraction() / 100);
+}
+
+function getExtraPayLabel() {
+  const mode = getExtraPayMode();
+  if (mode === "manual") return "Importe manual";
+  const type = mode === "full" ? "Íntegra: sueldo + formación" : "Tabla VI 2026 histórica";
+  return `${type} · devengo ${formatPercent(getExtraFraction())}`;
 }
 
 function getGrossTotal(fixed, guards, vacationProration, extraPay) {
@@ -1020,7 +1178,9 @@ function getGuardAmount(guard, residencyYear, guardIndex) {
   return {
     amount: hours * automaticRate,
     rate: automaticRate,
-    rateLabel: canUseAutomaticRates ? `${formatCurrency(automaticRate)}/h` : "Tarifa manual",
+    rateLabel: canUseAutomaticRates
+      ? `${formatCurrency(automaticRate)}/h${getGuardRevision(guard.date)?.status === "projection" ? " est." : ""}`
+      : "Tarifa manual",
     isFifthRate: paymentType === "guard" && guard.dayType !== "special" && guardIndex >= 5,
     isNormalRate: paymentType === "guard" && guard.dayType !== "special" && guardIndex > 0 && guardIndex < 5,
     isManualOrOrdinary: false
@@ -1056,7 +1216,8 @@ function renderResults(result) {
     metrics.push(["Horas ordinarias/manuales", formatHours(result.guards.ordinaryManualHours)]);
   }
   if (result.vacationProration > 0) metrics.push(["Prorrateo vacaciones", formatCurrency(result.vacationProration)]);
-  if (result.extraPay > 0) metrics.push(["Paga extra", formatCurrency(result.extraPay)]);
+  if (result.extraPay > 0) metrics.push([getExtraPayMode() === "full" ? "Paga extra íntegra" : "Paga extra", formatCurrency(result.extraPay)]);
+  if (result.arrears > 0) metrics.push(["Atrasos (manual)", formatCurrency(result.arrears)]);
 
   metrics.push(
     ["Bruto total", formatCurrency(result.gross), "total"],
@@ -1089,7 +1250,11 @@ function buildSummary(result) {
     : "";
   const guardResidents = [...new Set(sortedGuards().map(guard => getGuardResidency(guard, resident)))];
   const guardRText = guardResidents.some(r => r !== resident) ? ` · R guardias ${guardResidents.join("/")}` : "";
-  return `${resident} ${island}${guardRText} · nómina ${payroll} · guardias ${guards} · ${guardText}${partialText} · IRPF ${formatPercent(result.irpfRate)} · bruto estimado ${formatCurrency(result.gross)} · neto estimado ${formatCurrency(result.net)}.`;
+  const notice = getCalculationNotice();
+  const extraText = result.extraPay > 0 ? ` · Extra ${formatCurrency(result.extraPay)} (${getExtraPayLabel()})` : "";
+  const arrearsText = result.arrears > 0 ? ` · Atrasos manuales ${formatCurrency(result.arrears)}` : "";
+  const vacationText = result.vacationProration > 0 ? ` · Prorrateo vacaciones ${formatCurrency(result.vacationProration)}` : "";
+  return `${resident} ${island}${guardRText} · nómina ${payroll} · guardias ${guards} · ${guardText}${partialText}${extraText}${arrearsText}${vacationText} · IRPF ${formatPercent(result.irpfRate)} · bruto estimado ${formatCurrency(result.gross)} · neto estimado ${formatCurrency(result.net)}.${notice ? " " + notice + "." : ""}`;
 }
 
 function renderPrintSummary(result) {
@@ -1102,7 +1267,7 @@ function renderPrintSummary(result) {
     ["Sueldo base", resident, result.fixedParts.base],
     ["Complemento de formación", resident, result.fixedParts.training],
     ["Plus de insularidad", el.island.value, result.fixedParts.island],
-    ["Guardias cobradas", `${result.guards.count} guardias/turnos`, result.guards.total],
+    ["Guardias cobradas", `${result.guards.count - result.guards.partialManualCount} guardias`, result.guards.total - result.guards.ordinaryManualAmount],
     ["Guardias tramo normal", `${result.guards.normalGuardCount}`, 0],
     ["Guardias 5.ª y siguientes", `${result.guards.fifthGuardCount}`, 0],
     ["Horas laborables", formatHours(result.guards.weekdayHours), 0],
@@ -1111,7 +1276,8 @@ function renderPrintSummary(result) {
   ];
   if (result.guards.ordinaryManualAmount > 0) devengos.push(["Turnos manuales/ordinarios", formatHours(result.guards.ordinaryManualHours), result.guards.ordinaryManualAmount]);
   if (result.vacationProration > 0) devengos.push(["Prorrateo vacaciones", `${formatInputNumber(toNumber(el.vacationDays.value))} días`, result.vacationProration]);
-  if (result.extraPay > 0) devengos.push(["Paga extra", `Tabla VI ${resident}`, result.extraPay]);
+  if (result.extraPay > 0) devengos.push(["Paga extra", getExtraPayLabel(), result.extraPay]);
+  if (result.arrears > 0) devengos.push(["Atrasos", "Importe manual", result.arrears]);
   devengos.push(["Total devengado", "Bruto total", result.gross]);
 
   el.printSummary.innerHTML = `
@@ -1127,6 +1293,7 @@ function renderPrintSummary(result) {
       </div>
     </div>
 
+    ${getCalculationNotice() ? `<p class="print-legal"><strong>${getCalculationNotice()}</strong></p>` : ""}
     <h2>Datos del cálculo</h2>
     <table>
       <tbody>
@@ -1188,6 +1355,21 @@ function validateInputs() {
 
   for (const [field, label] of numericFields) {
     if (toNumber(field.value) < 0) return { ok: false, message: `${label}: no puede ser negativo.` };
+  }
+
+  // Optional monetary fields: blank means use the documented reference.
+  const optional = [
+    [el.arrears, "Atrasos", 0, Infinity],
+    ...(uses2027Projection() ? [[el.projectionIncrease, "Subida simulada", 0, 4.5]] : []),
+    ...(el.year.value === "2027" ? [[el.projectedBase, "Sueldo base", 0.01, Infinity], [el.projectedIsland, "Insularidad", 0, Infinity]] : []),
+    ...(el.includeExtra.checked ? [[el.extraFraction, "Devengo extra", 0, 100], [el.extraManualAmount, "Extra manual", 0, Infinity]] : [])
+  ];
+  for (const [field, label, min, max] of optional) {
+    if (field.value === "") continue;
+    const value = Number(String(field.value).replace(",", "."));
+    if (!Number.isFinite(value) || value < min || value > max) {
+      return { ok: false, message: `${label}: importe o porcentaje no válido.` };
+    }
   }
 
   for (const guard of state.guards.values()) {
@@ -1276,7 +1458,7 @@ function timeToMinutes(value) {
 
 function updateCalendarHint() {
   const text = el.scope.value === "primary" ? "CS: 14,5 h L-J; 17 h V" : el.scope.value === "hospital" ? "Hospital: 17 h laborable" : "Manual editable";
-  const notice = getGuardPeriod().year === 2027 ? " · Especiales provisionales; festivos locales editables." : "";
+  const notice = getGuardPeriod().year === 2027 ? " · Tarifas y especiales provisionales; festivos locales editables." : "";
   el.calendarHint.textContent = text + notice;
 }
 

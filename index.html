@@ -83,7 +83,7 @@
                 Año nómina
                 <select id="year">
                   <option value="2026" selected>2026</option>
-                  <option value="2027">2027</option>
+                  <option value="2027">2027 (estimación)</option>
                 </select>
               </label>
 
@@ -96,6 +96,28 @@
             <div class="payroll-note">
               <span>Nómina: <strong id="payrollMonthLabel">mayo 2026</strong></span>
               <span>Guardias cobradas: <strong id="paidGuardsLabel">abril 2026</strong></span>
+            </div>
+
+            <div id="projectionWrap" class="payroll-note hidden">
+              <strong>2027 · cálculo provisional</strong>
+              <span>Sin tabla oficial 2027. Formación mínima legal; subida y tarifas simuladas. Insularidad de 2026 por defecto. Sin 0,5 % adicional pendiente.</span>
+              <details class="advanced">
+                <summary>Ajustar escenario 2027</summary>
+                <div class="grid two">
+                  <label>
+                    Subida sueldo y guardias (%)
+                    <input id="projectionIncrease" type="number" min="0" max="4.5" step="0.1" value="4.5" inputmode="decimal">
+                  </label>
+                  <label id="projectionBaseWrap">
+                    Sueldo base manual (€)
+                    <input id="projectedBase" type="number" min="0.01" step="0.01" placeholder="Automático" inputmode="decimal">
+                  </label>
+                  <label id="projectionIslandWrap">
+                    Insularidad manual (€)
+                    <input id="projectedIsland" type="number" min="0" step="0.01" placeholder="Referencia 2026" inputmode="decimal">
+                  </label>
+                </div>
+              </details>
             </div>
 
             <details class="advanced guard-month-advanced">
@@ -159,6 +181,35 @@
               </label>
               <button type="button" id="calculateBtn" class="primary small">Calcular</button>
             </div>
+
+            <details id="extraOptions" class="advanced hidden">
+              <summary>Ajustar paga extra</summary>
+              <div class="grid two">
+                <label id="historicalExtraWrap">
+                  Modalidad 2026
+                  <select id="extraMode">
+                    <option value="auto" selected>Según mes de abono</option>
+                    <option value="historical">Tabla histórica reducida</option>
+                    <option value="full">Extra íntegra</option>
+                  </select>
+                </label>
+                <label>
+                  Devengo estimado (%)
+                  <input id="extraFraction" type="number" min="0" max="100" step="0.1" value="100" inputmode="decimal">
+                </label>
+                <label>
+                  Extra manual (€; sustituye cálculo)
+                  <input id="extraManualAmount" type="number" min="0" step="0.01" placeholder="Automático" inputmode="decimal">
+                </label>
+              </div>
+            </details>
+            <details class="advanced">
+              <summary>Atrasos (opcional)</summary>
+              <label>
+                Atrasos brutos cobrados este mes (€)
+                <input id="arrears" type="number" min="0" step="0.01" placeholder="0,00" inputmode="decimal">
+              </label>
+            </details>
 
             <div class="step-actions">
               <button type="button" class="primary" data-go-step="guards">Siguiente</button>

@@ -1,4 +1,4 @@
-# Estimador nómina residentes IB-Salut 2026
+# Estimador nómina residentes IB-Salut
 
 App web estática para estimar la nómina mensual de residentes del IB-Salut. Funciona con HTML, CSS y JavaScript vanilla, sin backend ni paso de compilación.
 
@@ -22,9 +22,17 @@ Solo personal sanitario en formación/residentes del IB-Salut:
 - Tabla VIII: indemnizacion por residencia.
 - Calendario laboral Illes Balears 2026: https://www.illesbalears.cat/sites/calendarilaboral/es/aao_2026/
 
-Fecha de actualizacion: 9 de junio de 2026.
+Fecha de actualización de las fuentes 2026: 9 de junio de 2026. Revisión de desarrollo 2027: 31 de diciembre de 2026.
 
-La app usa datos 2026 oficiales del PDF para sueldo base, complemento de formacion, paga extraordinaria, guardias de residentes facultativos e indemnizacion por residencia. La hora ordinaria para turnos parciales no se calcula con tarifa inventada: queda como campo manual editable.
+La app conserva los datos oficiales del PDF 2026 para sueldo base, complemento de formación, paga extraordinaria histórica, guardias de residentes facultativos e indemnización por residencia. La hora ordinaria para turnos parciales no se calcula con tarifa inventada: queda como campo manual editable.
+
+- [RD 951/2026](https://www.boe.es/eli/es/rd/2026/11/04/951), art. único.5: nuevos mínimos de formación desde 01-01-2027.
+- [RDL 37/2026](https://www.boe.es/eli/es/rdl/2026/11/17/37), art. 1: incremento global máximo, no tarifa individual garantizada.
+- [RD 1146/2006, art. 7.2](https://www.boe.es/buscar/act.php?id=BOE-A-2006-17498): paga extraordinaria; [SIMEBAL, 21-12-2026](https://simebal.com/nuevo-exito-de-simebal-los-mir-cobraran-la-paga-extraordinaria-integra-y-los-atrasos/) informa abono íntegro y atrasos.
+- [RDL 14/2025](https://www.boe.es/diario_boe/txt.php?id=BOE-A-2025-24445), adicional condicionado 2026: no aplicado en esta versión.
+- [Calendario CAIB 2027](https://www.caib.es/sites/calendarilaboral/es/aao_2027/).
+
+Registro de continuidad, fuentes y pruebas: [ESTADO_ACTUALIZACION_2027.md](ESTADO_ACTUALIZACION_2027.md). Desarrollo aislado en actualizacion-2027 hasta aprobación final; producción sigue en main.
 
 ## Criterio de cálculo
 
@@ -32,7 +40,10 @@ La app usa datos 2026 oficiales del PDF para sueldo base, complemento de formaci
 - Por defecto, la nómina incluye las guardias realizadas el mes anterior.
 - Ejemplo: nómina de junio 2026 = fijo de junio + guardias de mayo 2026.
 - La paga extra depende del mes de nómina: junio y diciembre.
-- La paga extra usa el importe especifico de la Tabla VI para cada año de residencia.
+- Paga extra: junio 2026 emplea la Tabla VI histórica por defecto; desde diciembre 2026, sueldo base íntegro + formación. Modalidad histórica/íntegra editable para 2026, porcentaje de devengo y cantidad manual opcionales. El importe manual sustituye al calculado, no se suma. Atrasos brutos separados, solo si se introducen.
+- Nómina 2027: **estimación provisional**, no tabla IB-Salut 2027. Formación mínima legal 18/28/38/48/58% desde enero; incremento uniforme simulado de sueldo y guardias de 4,5% editable, insularidad de 2026 como referencia editable. No se incorpora automáticamente el adicional condicionado de 2026. Las guardias usan el año en que se realizaron y permiten indicar un R diferente del de nómina; las guardias de diciembre 2026 cobradas en enero 2027 conservan tarifa 2026. No se automatiza el devengo de extra con R diferentes en el semestre ni sueldo de un mes incompleto; ajustar la extra por porcentaje o importe real.
+- Seguridad Social (6,4% editable sobre bruto) e IRPF manual siguen siendo estimaciones simplificadas; se revisarán en fase 4. El prorrateo vacacional mantiene su modalidad manual o estimación por días.
+
 - Las guardias 5.ª y siguientes aplican el tramo oficial de personal facultativo en formación si el día no es especial.
 - En días especiales se prioriza la tarifa especial de la Tabla IV sobre tarifa normal y sobre tarifa de 5.ª guardia y siguientes; la tabla no indica una combinacion separada.
 - El resumen final puede imprimirse o guardarse como PDF con `Imprimir / PDF`; es orientativo y no oficial.
@@ -42,6 +53,8 @@ La app usa datos 2026 oficiales del PDF para sueldo base, complemento de formaci
 
 Los datos editables están al inicio de `app.js`:
 
+- `payrollRevisions` (vigencia y estado)
+- `projection2027` (hipótesis y mínimos legales)
 - `salaryTables`
 - `islandAllowance`
 - `guardRates`
