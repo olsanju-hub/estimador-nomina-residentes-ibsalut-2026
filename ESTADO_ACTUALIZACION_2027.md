@@ -1,7 +1,7 @@
 # Actualización 2027 — contexto y hoja de trabajo
 
 Última actualización: 31-12-2026.
-Estado: fase 5 (jornada y guardias implementadas con avisos por vigencia; pruebas lógicas en VM; sin cuadrante ni tabla IB-Salut 2027 confirmados). Fase 6 pendiente de autorización.
+Estado: fase 6 (interfaz móvil por pasos, identidad por ejercicio y formato imprimible tipo nómina implementados; validación lógica y de estructura OK; prueba visual en navegador y A4 pendiente por ejecutable Chromium ausente). Fase 7 pendiente de autorización. Sin cuadrante ni tabla IB-Salut 2027 confirmados.
 Este documento es el registro de continuidad del proyecto. Complementa, no sustituye, el README.md de la app. Leer ambos antes de iniciar cualquier fase, incluso desde un chat o sesión de desarrollo nuevos.
 
 ## 1. Punto de partida
@@ -58,7 +58,7 @@ Fuentes primarias de partida: BOE (https://www.boe.es/), BOIB/CAIB (https://www.
 | 3. Retribuciones | Implementada; estimaciones y bloqueos documentados, pruebas lógicas OK | Sueldo, formación, extras, guardias normales/quinta/especiales, residencia y atrasos si proceden; trazabilidad y pruebas por R/isla. |
 | 4. Deducciones y prorrateos | Implementada; pruebas lógicas OK, cálculo de bases e IT estimativos | SS/MEI/IRPF y vacaciones/IT según evidencia; conservar modos manuales; validar bases, redondeos y escenarios. |
 | 5. Jornada y guardias | Implementada; pruebas lógicas OK, adaptación local pendiente | Reglas temporales confirmadas, excepciones y transiciones; sin imponer duraciones no verificadas. |
-| 6. Interfaz y documentación | Pendiente | Año y condición oficial/provisional visibles en resultados y PDF; mantener estética, calendario accesible, favicon e instalación PWA; README y fuentes actualizados. |
+| 6. Interfaz y documentación | Implementada; regresión lógica OK; render real y A4 pendientes | Año y condición oficial/provisional visibles en resultados y PDF; mantener estética, calendario accesible, favicon e instalación PWA; README y fuentes actualizados. |
 | 7. Auditoría integral y publicación | Pendiente | Comparación con baseline, pruebas funcionales y visuales, informe de cambios y aprobación expresa antes de fusionar main. Verificar GitHub Pages después. |
 
 Si una norma sigue pendiente, registrar el bloqueo y separar su implementación de los cambios confirmados. No cerrar fases con resultados inventados.
@@ -248,3 +248,25 @@ Autorización recibida. Rama actualizacion-2027, partida e42b64d2b91bb07cbd49e06
 - index.html: bloque breve de jornada visible solo para período de guardias desde septiembre 2027. README y registro actualizados. Prueba añadida tests/phase5-regression.cjs con Node/VM y expectativas independientes.
 - Ejecutados `node --check work/app.js`, `node work/tests/phase3-regression.cjs baseline work`, `node work/tests/phase4-regression.cjs work`, `node work/tests/phase5-regression.cjs work`: OK. Comparación histórica de 405 cálculos y 240 tarifas conservada; 15 escenarios fijo/extra 2027, 75 tarifas proyectadas, 30 extras históricos, pruebas de SS/IRPF/vacaciones/IT. Nuevas pruebas: agosto/septiembre de realización y nómina septiembre/octubre; horas pendientes bloquean neto; 10+7 h, 11+7 h y 24 h avisadas sin alterar importe; 60 h y quinta/sexta guardia por turnos; 68/119 h y exceso; manual, ordinaria y guardia; cambio de horas, reinicio y revisión 31/12. Pruebas lógicas con DOM simulado, no se ha certificado render, consola real ni PDF A4. Revisar interacción móvil y PWA en fase 6.
 - Fase 5 finalizada a nivel lógico, no se ha confirmado adaptación local; no se presenta calendario de trabajo oficial. Próxima fase 6, solo con autorización del usuario.
+
+
+## 14. Fase 6 — interfaz, PWA y resumen imprimible (31-12-2026)
+
+Autorización del usuario para continuar con el rediseño aprobado y el documento imprimible de apariencia tipo nómina. Rama actualizacion-2027; punto de partida c9688970531e1c2bb249ec86527535292743147f. No se autoriza fusionar ni publicar hasta fase 7.
+
+### Decisiones de diseño e implementación
+
+- Se conserva el icono original cruz + €, sin logos institucionales ni dependencias. El selector de ejercicio se muestra arriba: 2026 azul petróleo (#0f5960), 2027 rojo empolvado (#914e4e sobre #f4e0de), avisos de error independientes. Se mantiene el ejercicio inicial y la URL de Pages. Aviso de estimación provisional de 2027 visible en datos, resultado, copia e impresión.
+- Móvil hasta 767 px: Datos, Guardias y Resultado, una pantalla activa, navegación con estado accesible, siguiente/anterior, encabezado fijo dentro del viewport y scroll interior solo si el contenido lo exige. En pantallas amplias se muestran dos columnas (resultado debajo) o tres columnas desde 1180 px (resultado lateral). No se eliminan controles: opciones avanzadas, media vacacional/IT, modos manuales, edición de guardias y detalle de resultados quedan desplegables. Las horas y el pago permanecen editables; la introducción de importes/horas no remonta el campo activo durante la escritura. Se conserva la numeración y el calendario por colores, sin etiquetas superpuestas.
+- Resultado: neto destacado, bruto, deducciones, extra y prorrateo cuando aplican, desglose desplegable; resumen copiable e impresión accesibles. El resumen de guardias indica pendiente en lugar de cifra aparentemente completa cuando faltan horas/tarifa/importe. Los avisos de jornada se mantienen visibles en resultado y detalle; no bloquean ni reducen por sí mismos el importe.
+- Impresión nativa mediante window.print() y @media print, formato A4, cabecera con icono propio y “Resumen estimativo de nómina”, período de pago y guardias, R/perfil/isla/ámbito, columnas concepto/detalle/importe para devengos y deducciones, desglose de guardias en línea, total devengado y deducciones, líquido destacado, aviso de documento no oficial y firma GuiYo. Colores del ejercicio; sin datos administrativos inventados. Se reutiliza el mismo objeto de cálculo de pantalla/copia. No se presenta como nómina oficial ni se copió una nómina concreta.
+- Manifest conserva scope, start_url, short_name e iconos existentes; nombre sin año y fondo ajustado. No se añade service worker ni se modifica el icono. No se añade historial persistente de nóminas ni guardias; la autorización para almacenamiento no se ha recibido. El prorrateo automático usa los seis importes introducidos por el residente o la media conocida, conforme a fase 4.
+- No cambian tablas económicas, reglas de devengo, fórmulas del fijo/extra/guardias/deducciones/vacaciones/IT ni vigencias de jornada. No nuevas fuentes económicas ni parámetros ajenos al colectivo.
+
+### Validación pre-commit
+
+- `node --check app.js`, `node --check tests/phase6-browser.cjs`, `node tests/phase3-regression.cjs ../baseline .`, `node tests/phase4-regression.cjs .`, `node tests/phase5-regression.cjs .`, `node tests/phase6-regression.cjs .`: OK, ejecutados desde el directorio de trabajo o con rutas equivalentes. 405 escenarios históricos de 2026 y 240 importes de guardias idénticos; 15 escenarios fijo/extra y 75 tarifas 2027; 30 extras 2026; pruebas previas de deducciones, ausencias y jornada conservadas.
+- Nueva prueba VM: mismos importes de bruto, deducciones y neto en salida y HTML de impresión, meses, aviso provisional, datos de guardias, prorrateo, firma y legal, sin controles en HTML imprimible. Horas pendientes bloquean neto/impresión y avisos de jornada no alteran importe. Sin cambios en funciones económicas.
+- Análisis HTML: todos los IDs de fase 5 conservados, ninguno duplicado; referencias de IDs JS existentes; tres paneles y cuerpo de cada paso. Iconos locales comprobados: 192×192 y 512×512; apple-touch-icon 180×180; SVG original. El manifest mantiene rutas originales.
+- Se añadió prueba automatizada Playwright para 320×568, 390×844, 768×1024 y 1440×900, con navegación, edición de horas, recálculo R, IRPF, impresión, consola e iconos. Intento de ejecución falló antes de abrir página: lanzador /usr/bin/chromium apunta a un binario ausente; tampoco hay ejecutable de Playwright instalado. Por ello NO se certifica el ajuste visual, consola del navegador, PDF real de una página ni instalación en dispositivo. No se publicó ninguna vista previa externa para suplir esta limitación. Repetir con un Chromium operativo en fase 7; comprobar iOS/Android o declarar limitación. No fusionar hasta validar, o autorización expresa del usuario sobre limitaciones.
+- Archivos de fase: index.html, styles.css, app.js, manifest.webmanifest, README.md, registro y dos pruebas fase 6. Main no se modifica. Siguiente: fase 7 (auditoría integral y publicación), sujeta a autorización y revisión de fuentes/pendientes.

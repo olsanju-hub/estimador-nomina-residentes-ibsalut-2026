@@ -55,7 +55,10 @@ Registro de continuidad, fuentes y pruebas: [ESTADO_ACTUALIZACION_2027.md](ESTAD
 - Las guardias 5.ª y siguientes aplican el tramo oficial de personal facultativo en formación si el día no es especial (proyección en 2027). Tras septiembre se mantiene **provisionalmente** el orden de guardias elegibles por fecha, no por módulos de 17 h: no se ha localizado una instrucción retributiva local que defina el nuevo cómputo. Las horas se cuentan por separado; turno corto puede ser guardia. Precio/importe manual prevalece.
 - En días especiales se prioriza la tarifa especial de la Tabla IV sobre tarifa normal y sobre tarifa de 5.ª guardia y siguientes; la tabla no indica una combinacion separada.
 - El resumen final puede imprimirse o guardarse como PDF con `Imprimir / PDF`; es orientativo y no oficial.
-- Incluye icono local, favicon y manifest PWA sin logos oficiales.
+- Incluye icono local, favicon y manifest PWA sin logos oficiales. Conserva la identidad de instalación y la URL original.
+- Interfaz: selector 2026/2027 siempre visible, azul petróleo para 2026 y rojo empolvado para 2027. Tres pantallas en móvil (Datos, Guardias y Resultado), con navegación fija y desplazamiento interior cuando sea necesario; dos o tres columnas en pantallas anchas. Ajustes avanzados y edición de guardias desplegables, con importes y avisos actualizados.
+- El documento de impresión A4 tiene estructura de resumen estimativo tipo nómina española: datos, devengos, deducciones y líquido estimado. Utiliza el icono propio y el color del ejercicio. El total se obtiene del mismo resultado que la pantalla, con criterios de estimación y aviso no oficial. No contiene identificadores oficiales ni logos institucionales.
+- No se guardan historiales retributivos personales; la media de seis meses se calcula con los importes que introduce el usuario y puede sustituirse por el importe manual.
 
 ## Datos
 
@@ -74,6 +77,10 @@ Los datos editables están al inicio de `app.js`:
 - `guardWorkingTimeRules` (fecha de vigencia y referencias de jornada)
 
 La logística de guardias se configura en `defaultHoursForGuard`: hospital, centro de salud y modo manual hasta agosto de 2027; desde septiembre, horas sin preasignación por falta de horario local confirmado. El 31 de diciembre se fuerza a revisión por posible variabilidad de horas/tarifa, con opción de indicar horas reales y tipo de día.
+
+## Comprobaciones de desarrollo
+
+Ejecutar `node --check app.js` y las pruebas `tests/phase3-regression.cjs`, `tests/phase4-regression.cjs`, `tests/phase5-regression.cjs` y `tests/phase6-regression.cjs` (Node y DOM simulado). La fase 3 requiere directorio de main en el SHA inicial y directorio candidato. Fase 6 incluye `tests/phase6-browser.cjs <URL-de-prueba> <directorio-de-evidencias>` para Chromium/Playwright, dependencias **solo de pruebas**, no de la app. La ejecución visual y la impresión real quedan pendientes de un navegador operativo antes de publicar; ver registro.
 
 ## Publicación en GitHub Pages
 

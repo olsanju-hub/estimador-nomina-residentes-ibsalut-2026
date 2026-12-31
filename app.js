@@ -306,6 +306,7 @@ const scopeLabels = {
 
 const state = {
   guards: new Map(),
+  expandedGuards: new Set(),
   extraTouched: false,
   irpfTouched: false,
   currentStep: "data"
@@ -318,6 +319,15 @@ const el = {
   island: document.querySelector("#island"),
   children: document.querySelector("#children"),
   year: document.querySelector("#year"),
+  yearButtons: document.querySelectorAll("[data-payroll-year]"),
+  yearBadge: document.querySelector("#yearBadge"),
+  resultYearBadge: document.querySelector("#resultYearBadge"),
+  resultContext: document.querySelector("#resultContext"),
+  resultAlert: document.querySelector("#resultAlert"),
+  resultDetailGrid: document.querySelector("#resultDetailGrid"),
+  projectionDetails: document.querySelector("#projectionDetails"),
+  guardTotalSummary: document.querySelector("#guardTotalSummary"),
+  absencesDetails: document.querySelector("#absencesDetails"),
   month: document.querySelector("#month"),
   guardYear: document.querySelector("#guardYear"),
   guardResidencyYear: document.querySelector("#guardResidencyYear"),
@@ -425,6 +435,11 @@ function init() {
 }
 
 function wireEvents() {
+  el.yearButtons.forEach(button => button.addEventListener("click", () => {
+    if (el.year.value === button.dataset.payrollYear) return;
+    el.year.value = button.dataset.payrollYear;
+    el.year.dispatchEvent(new Event("change", {bubbles:true}));
+  }));
   el.form.addEventListener("input", handleInput);
   el.form.addEventListener("change", handleChange);
   el.includeExtra.addEventListener("change", () => {
@@ -448,37 +463,46 @@ function wireEvents() {
     if (!el.printBtn.disabled) window.print();
   });
   el.stepTabs.forEach((button) => {
-    button.addEventListener("click", () => setStep(button.dataset.goStep));
+    button.addEventListener("click", () => {
+      setStep(button.dataset.goStep);
+      if (button.hasAttribute("data-open-absences")) {
+        el.absencesDetails.open = true;
+        el.absencesDetails.scrollIntoView({block:"nearest", behavior:"smooth"});
+      }
+    });
   });
+}
+
+function updateGuardInput(key, patch, target) {
+  const guard = state.guards.get(key);
+  if (!guard) return;
+  const next = { ...guard, ...patch };
+  state.guards.set(key, next);
+  // Do not replace a field while the resident types a multi-digit amount.
+  const row = target.closest?.(".guard-row");
+  if (row) updateGuardRowPreview(row, next);
+  calculate();
+}
+
+function updateGuardRowPreview(row, guard) {
+  const calc = getGuardAmount(guard, el.residencyYear.value, getGuardIndex(guard.date));
+  const ratePending = isGuardDisplayPending(guard);
+  const hours = row.querySelector(".guard-short-hours");
+  const amount = row.querySelector(".guard-short-amount");
+  const rate = row.querySelector(".rate");
+  if (hours) hours.textContent = guard.hours ? formatHours(guard.hours) : "Horas pendientes";
+  if (amount) amount.textContent = ratePending ? "—" : formatCurrency(calc.amount);
+  if (rate) rate.textContent = ratePending ? "Tarifa pendiente" : calc.rateLabel;
 }
 
 function handleInput(event) {
   const target = event.target;
-
   if (target.matches("[data-guard-hours]")) {
-    const key = target.dataset.guardHours;
-    const guard = state.guards.get(key);
-    if (!guard) return;
-    const patch = {
-      hours: safePositive(toNumber(target.value)),
-      hoursEdited: true,
-      hoursMode: "direct"
-    };
-    if (!usesNewGuardWorkingTime(key)) {
-      updateGuard(key, patch);
-    } else {
-      // Keep the active numeric input mounted while typing (10, 17, 14.5).
-      // Rebuild the complete row on change, refreshing the controls and alerts.
-      const next = { ...guard, ...patch };
-      state.guards.set(key, next);
-      const calc = getGuardAmount(next, el.residencyYear.value, getGuardIndex(key));
-      const rate = target.closest?.(".guard-row")?.querySelector(".rate");
-      if (rate) rate.innerHTML = `${calc.rateLabel}<br><strong>${formatCurrency(calc.amount)}</strong>`;
-      calculate();
-    }
+    updateGuardInput(target.dataset.guardHours, {
+      hours: safePositive(toNumber(target.value)), hoursEdited: true, hoursMode: "direct"
+    }, target);
     return;
   }
-
   if (target.matches("[data-guard-time]")) {
     const key = target.dataset.guardTime;
     const field = target.dataset.timeField;
@@ -489,17 +513,13 @@ function handleInput(event) {
     const end = field === "endTime" ? target.value : guard.endTime;
     const hours = calculateScheduleHours(start, end);
     if (hours !== null) patch.hours = hours;
-    updateGuard(key, patch);
+    updateGuardInput(key, patch, target);
     return;
   }
-
   if (target.matches("[data-guard-money]")) {
-    const key = target.dataset.guardMoney;
-    const field = target.dataset.moneyField;
-    updateGuard(key, { [field]: target.value });
+    updateGuardInput(target.dataset.guardMoney, {[target.dataset.moneyField]: target.value}, target);
     return;
   }
-
   if (target.id === "projectionIncrease") renderGuardList();
   calculate();
 }
@@ -552,8 +572,22 @@ function handleChange(event) {
   // Residence override is specific to an island; don't transfer it silently.
   if (target.id === "island") el.projectedIsland.value = "";
 
-  if (target.matches("[data-guard-hours]") && usesNewGuardWorkingTime(target.dataset.guardHours)) {
-    renderGuardList();
+  if (target.matches("[data-guard-hours], [data-guard-time]")) {
+    const key = target.dataset.guardHours || target.dataset.guardTime;
+    const guard = state.guards.get(key);
+    const row = target.closest?.(".guard-row");
+    // Refresh only the dependent controls; the edited field remains mounted.
+    if (row && guard) {
+      const payment = row.querySelector(".guard-payment-controls");
+      const showPayment = (guard.hours > 0 && guard.hours < 14.5) || usesNewGuardWorkingTime(key) || guard.paymentType !== "guard";
+      if (payment) payment.innerHTML = showPayment ? renderPartialControls(guard) : "";
+      const workingTime = row.querySelector(".guard-working-controls");
+      if (workingTime) workingTime.innerHTML = usesNewGuardWorkingTime(key) ? renderGuardWorkingTimeControls(guard) : "";
+      const hoursInput = row.querySelector("[data-guard-hours]");
+      if (hoursInput && target !== hoursInput) hoursInput.value = formatInputNumber(guard.hours);
+      const mode = row.querySelector("[data-hours-mode]");
+      if (mode) mode.value = guard.hoursMode;
+    }
     calculate();
     return;
   }
@@ -608,6 +642,7 @@ function handleChange(event) {
 
 function resetAll() {
   state.guards.clear();
+  state.expandedGuards.clear();
   state.extraTouched = false;
   state.irpfTouched = false;
   el.form.reset();
@@ -638,6 +673,8 @@ function resetAll() {
   syncGuardMonth(true);
   syncExtraPay(true);
   updateMonthLabels();
+  document.querySelectorAll("details").forEach(detail => { detail.open = false; });
+  setStep("data");
   renderCalendar();
   calculate();
 }
@@ -680,7 +717,7 @@ function renderCalendar() {
   const startOffset = (firstDay.getDay() + 6) % 7;
   const validKeys = new Set();
 
-  el.calendarLabel.textContent = `Guardias realizadas en ${periodLabel(year, month)}`;
+  el.calendarLabel.textContent = periodLabel(year, month);
   updateCalendarHint();
   el.calendar.innerHTML = "";
 
@@ -711,7 +748,10 @@ function renderCalendar() {
   }
 
   [...state.guards.keys()].forEach((key) => {
-    if (!validKeys.has(key)) state.guards.delete(key);
+    if (!validKeys.has(key)) {
+      state.guards.delete(key);
+      state.expandedGuards.delete(key);
+    }
   });
 
   renderGuardList();
@@ -720,8 +760,10 @@ function renderCalendar() {
 function toggleGuard(key) {
   if (state.guards.has(key)) {
     state.guards.delete(key);
+    state.expandedGuards.delete(key);
   } else {
     state.guards.set(key, createGuard(key));
+    if (isDec31(key) || usesNewGuardWorkingTime(key)) state.expandedGuards.add(key);
   }
   renderCalendar();
   calculate();
@@ -758,6 +800,7 @@ function updateGuard(key, patch) {
   const guard = state.guards.get(key);
   if (!guard) return;
   state.guards.set(key, { ...guard, ...patch });
+  state.expandedGuards.add(key);
   renderGuardList();
   calculate();
 }
@@ -843,20 +886,30 @@ function renderGuardList() {
   guards.forEach((guard) => {
     const guardIndex = getGuardIndex(guard.date);
     const calc = getGuardAmount(guard, el.residencyYear.value, guardIndex);
-    const ratePending = requiresAutomaticRate(guard) && !getGuardRevision(guard.date);
+    const ratePending = isGuardDisplayPending(guard);
     const partial = guard.hours > 0 && guard.hours < 14.5;
     const newRules = usesNewGuardWorkingTime(guard.date);
     const showPayment = partial || newRules || guard.paymentType !== "guard";
-    const row = document.createElement("div");
+    const row = document.createElement("details");
     row.className = `guard-row ${partial ? "is-partial" : ""}`;
+    row.open = state.expandedGuards.has(guard.date);
+    row.addEventListener("toggle", () => {
+      if (!row.isConnected) return;
+      if (row.open) state.expandedGuards.add(guard.date); else state.expandedGuards.delete(guard.date);
+    });
     row.innerHTML = `
-      <div class="guard-top">
+      <summary class="guard-compact">
+        <span class="guard-short-date">${formatDateShort(guard.date)}${calc.isFifthRate ? '<em>5.ª+</em>' : ""}</span>
+        <span class="guard-short-hours">${guard.hours ? formatHours(guard.hours) : "Horas pendientes"}</span>
+        <strong class="guard-short-amount">${ratePending ? "—" : formatCurrency(calc.amount)}</strong>
+        <span class="edit-indicator" aria-hidden="true">✎</span>
+      </summary>
+      <div class="guard-editor">
         <div class="guard-date">
-          ${formatDateShort(guard.date)}
           <span>${guardIndex ? `${guardIndex}.ª guardia · ` : ""}${getGuardResidency(guard, el.residencyYear.value)} · ${scopeLabels[guard.scope]} · ${typeLabels[guard.dayType]}</span>
-          ${calc.isFifthRate ? '<em>5.ª y sig.</em>' : ""}
-          ${guard.hoursEdited || guard.dayTypeEdited ? '<em>Editada</em>' : ""}
+          ${calc.isFifthRate ? '<em>5.ª y siguientes</em>' : ""}
         </div>
+      <div class="guard-top">
         <label>Ámbito
           <select data-guard-scope="${guard.date}">
             <option value="hospital"${guard.scope === "hospital" ? " selected" : ""}>Hospital</option>
@@ -874,13 +927,13 @@ function renderGuardList() {
         <label>Horas
           <input data-guard-hours="${guard.date}" type="number" min="0" max="24" step="0.5" value="${newRules && !guard.hours ? "" : formatInputNumber(guard.hours)}" placeholder="${newRules ? "Horas reales" : ""}">
         </label>
-        <div class="rate">${ratePending ? "Tarifa pendiente" : calc.rateLabel}<br><strong>${ratePending ? "—" : formatCurrency(calc.amount)}</strong></div>
-        <button type="button" class="icon-btn" aria-label="Eliminar guardia">×</button>
+        <div class="rate">${ratePending ? "Tarifa pendiente" : calc.rateLabel}</div>
+        <button type="button" class="icon-btn" aria-label="Eliminar guardia">Eliminar</button>
       </div>
 
       ${isDec31(guard.date) ? renderDec31Controls(guard) : ""}
-      ${showPayment ? renderPartialControls(guard) : ""}
-      ${newRules ? renderGuardWorkingTimeControls(guard) : ""}
+      <div class="guard-payment-controls">${showPayment ? renderPartialControls(guard) : ""}</div>
+      <div class="guard-working-controls">${newRules ? renderGuardWorkingTimeControls(guard) : ""}</div>
 
       <details class="guard-details"${guard.hoursMode === "schedule" || guard.paymentOverride !== "auto" || guard.residencyOverride ? " open" : ""}>
         <summary>Editar pago</summary>
@@ -909,10 +962,12 @@ function renderGuardList() {
           ${guard.paymentOverride === "manualAmount" ? renderMoneyInput(guard, "manualTotalAmount", "Importe total (€)") : ""}
         </div>
       </details>
+      </div>
     `;
 
     row.querySelector(".icon-btn").addEventListener("click", () => {
       state.guards.delete(guard.date);
+      state.expandedGuards.delete(guard.date);
       renderCalendar();
       calculate();
     });
@@ -993,6 +1048,8 @@ function uses2027Projection() {
 function syncPayOptions() {
   const is2027 = el.year.value === "2027";
   el.projectionWrap.classList.toggle("hidden", !uses2027Projection());
+  el.projectionDetails.classList.toggle("hidden", !uses2027Projection());
+  syncVisualYear();
   el.projectionBaseWrap.classList.toggle("hidden", !is2027);
   el.projectionIslandWrap.classList.toggle("hidden", !is2027);
   el.projectedIsland.placeholder = String(islandAllowance[el.island.value] ?? "");
@@ -1000,6 +1057,36 @@ function syncPayOptions() {
   el.historicalExtraWrap.classList.toggle("hidden", is2027);
   syncDeductionOptions();
   syncAbsenceOptions();
+}
+
+function syncVisualYear() {
+  const year = el.year.value === "2027" ? "2027" : "2026";
+  document.documentElement?.setAttribute("data-year", year);
+  document.querySelector('meta[name="theme-color"]')?.setAttribute("content", year === "2027" ? "#914e4e" : "#0f5960");
+  el.yearButtons.forEach(button => button.setAttribute("aria-pressed", String(button.dataset.payrollYear === year)));
+  const badge = year === "2027" ? "Estimación 2027" : "Tabla 2026";
+  el.yearBadge.textContent = badge;
+  el.resultYearBadge.textContent = year === "2026" && getGuardPeriod().year === 2027 ? "Guardias estimadas 2027" : badge;
+  el.resultContext.textContent = `${el.residencyYear.value} · ${el.island.value} · ${periodLabel(toNumber(el.year.value), toNumber(el.month.value))}`;
+}
+
+// Presentation only: don't display an apparent paid amount while required inputs are absent.
+function isGuardDisplayPending(guard) {
+  if (requiresAutomaticRate(guard) && !getGuardRevision(guard.date)) return true;
+  if (isDec31(guard.date) && !guard.dec31Mode) return true;
+  if (guard.paymentOverride === "manualAmount") return guard.manualTotalAmount === "";
+  if (guard.paymentOverride === "manualRate") return guard.manualHourlyRate === "" || !guard.hours;
+  if (guard.paymentType === "manual") return guard.partialManualAmount === "";
+  if (guard.paymentType === "ordinary") return guard.ordinaryHourlyRate === "" || !guard.hours;
+  return usesNewGuardWorkingTime(guard.date) && !guard.hours;
+}
+
+function syncGuardTotalSummary() {
+  const guards = sortedGuards();
+  const totals = getGuardsTotal(guards, el.residencyYear.value);
+  const hours = totals.weekdayHours + totals.holidayHours + totals.specialHours;
+  const pending = guards.some(isGuardDisplayPending);
+  el.guardTotalSummary.innerHTML = `<span>${totals.count} ${totals.count === 1 ? "turno" : "turnos"} · ${formatHours(hours)}</span><strong>${pending ? "Pendiente" : formatCurrency(totals.total)}</strong>`;
 }
 
 function getSSMode() {
@@ -1094,6 +1181,7 @@ function getCalculationNotice() {
 function calculate() {
   syncPayOptions();
   updateGuardWorkingTimeNotice(sortedGuards());
+  syncGuardTotalSummary();
   const validation = validateInputs();
   if (!validation.ok) {
     showWarning(validation.message, true);
@@ -1138,12 +1226,20 @@ function calculate() {
   el.resultStatus.textContent = notice;
   el.copyBtn.disabled = false;
   el.printBtn.disabled = false;
+  const workingWarnings = isNewGuardPeriod() ? getWorkingTimeWarnings(sortedGuards()) : [];
+  el.resultAlert.classList.toggle("hidden", !workingWarnings.length);
+  el.resultAlert.classList.remove("error");
+  el.resultAlert.textContent = workingWarnings.length ? "Revisa la jornada. Consulta los criterios del cálculo." : "";
   renderResults(result);
 }
 
 function clearResults(message) {
   el.netTotal.textContent = "—";
   el.resultsGrid.innerHTML = "";
+  el.resultDetailGrid.innerHTML = "";
+  el.resultAlert.textContent = message;
+  el.resultAlert.classList.remove("hidden");
+  el.resultAlert.classList.add("error");
   el.summaryText.textContent = "";
   el.printSummary.innerHTML = "";
   el.resultStatus.textContent = message;
@@ -1475,12 +1571,26 @@ function getITAdjustment(fixed) {
 
 function renderResults(result) {
   el.netTotal.textContent = formatCurrency(result.net);
-
   const metrics = [
+    ["Fijo mensual", formatCurrency(result.fixed)],
+    ["Guardias / turnos cobrados", formatCurrency(result.guards.total)]
+  ];
+  if (result.vacationProration > 0) metrics.push(["Prorrateo vacaciones", formatCurrency(result.vacationProration), "highlight"]);
+  if (result.it) metrics.push(["Ajuste bruto IT", formatCurrency(result.it.adjustment)]);
+  if (result.extraPay > 0) metrics.push([getExtraPayMode() === "full" ? "Paga extra íntegra" : "Paga extra", formatCurrency(result.extraPay), "highlight"]);
+  if (result.arrears > 0) metrics.push(["Atrasos (manual)", formatCurrency(result.arrears)]);
+  metrics.push(
+    ["Bruto total", formatCurrency(result.gross), "total"],
+    [result.ssDetail ? "Seguridad Social (por bases)" : result.ssManual ? "Seguridad Social (manual)" : `Seguridad Social ${formatPercent(result.socialSecurityRate)}`, `-${formatCurrency(result.socialSecurity)}`],
+    [`IRPF ${formatPercent(result.irpfRate)}${result.irpfDetail?.priorYearArrears ? " + atrasos 15%" : ""}`, `-${formatCurrency(result.irpf)}`],
+    ["Total deducciones", formatCurrency(result.socialSecurity + result.irpf), "deductions"]
+  );
+  const details = [
     ["Mes nómina", periodLabel(toNumber(el.year.value), toNumber(el.month.value))],
     ["Mes guardias", periodLabel(getGuardPeriod().year, getGuardPeriod().month)],
-    ["Fijo mensual", formatCurrency(result.fixed)],
-    ["Guardias cobradas", formatCurrency(result.guards.total)],
+    ["Sueldo base", formatCurrency(result.fixedParts.base)],
+    ["Formación", formatCurrency(result.fixedParts.training)],
+    ["Insularidad", formatCurrency(result.fixedParts.island)],
     ["Guardias/turnos", String(result.guards.count)],
     ["Guardias tramo normal", String(result.guards.normalGuardCount)],
     ["Guardias 5.ª y sig.", String(result.guards.fifthGuardCount)],
@@ -1488,38 +1598,28 @@ function renderResults(result) {
     ["Horas festivas", formatHours(result.guards.holidayHours)],
     ["Horas especiales", formatHours(result.guards.specialHours)]
   ];
-
-  if (result.guards.ordinaryManualAmount > 0) {
-    metrics.push(["Turnos manuales/ordinarios", formatCurrency(result.guards.ordinaryManualAmount)]);
-    metrics.push(["Horas ordinarias/manuales", formatHours(result.guards.ordinaryManualHours)]);
+  if (result.guards.partialManualCount > 0) {
+    details.push(["Turnos manuales/ordinarios (incluidos)", formatCurrency(result.guards.ordinaryManualAmount)]);
+    details.push(["Horas ordinarias/manuales", formatHours(result.guards.ordinaryManualHours)]);
   }
-  if (result.vacationProration > 0) metrics.push(["Prorrateo vacaciones", formatCurrency(result.vacationProration)]);
-  if (result.it) metrics.push(["Ajuste bruto IT", formatCurrency(result.it.adjustment)]);
   if (result.ssDetail) {
-    metrics.push(["Base CC estimada / manual", formatCurrency(result.ssDetail.ccBase)]);
-    metrics.push(["Base CP estimada / manual", formatCurrency(result.ssDetail.cpBase)]);
-    metrics.push(["Prorrata extra en base SS", formatCurrency(result.ssDetail.prorata)]);
-    metrics.push(["MEI (incluido)", formatCurrency(result.ssDetail.mei)]);
-    if (result.ssDetail.solidarity > 0) metrics.push(["Solidaridad (incluida)", formatCurrency(result.ssDetail.solidarity)]);
+    details.push(["Base CC estimada / manual", formatCurrency(result.ssDetail.ccBase)]);
+    details.push(["Base CP estimada / manual", formatCurrency(result.ssDetail.cpBase)]);
+    details.push(["Prorrata extra en base SS", formatCurrency(result.ssDetail.prorata)]);
+    details.push(["MEI (incluido)", formatCurrency(result.ssDetail.mei)]);
+    if (result.ssDetail.solidarity > 0) details.push(["Solidaridad (incluida)", formatCurrency(result.ssDetail.solidarity)]);
   }
-  if (result.extraPay > 0) metrics.push([getExtraPayMode() === "full" ? "Paga extra íntegra" : "Paga extra", formatCurrency(result.extraPay)]);
-  if (result.arrears > 0) metrics.push(["Atrasos (manual)", formatCurrency(result.arrears)]);
-
-  metrics.push(
-    ["Bruto total", formatCurrency(result.gross), "total"],
-    [result.ssDetail ? "Seguridad Social (por bases)" : result.ssManual ? "Seguridad Social (manual)" : `Seguridad Social ${formatPercent(result.socialSecurityRate)}`, `-${formatCurrency(result.socialSecurity)}`],
-    [`IRPF aplicado ${formatPercent(result.irpfRate)}${result.irpfDetail?.priorYearArrears ? " + atrasos 15%" : ""}`, `-${formatCurrency(result.irpf)}`],
-    ["Neto estimado", formatCurrency(result.net), "total"]
-  );
-
-  el.resultsGrid.innerHTML = "";
-  metrics.forEach(([label, value, variant]) => {
-    const item = document.createElement("div");
-    item.className = `metric ${variant || ""}`;
-    item.innerHTML = `<span>${label}</span><strong>${value}</strong>`;
-    el.resultsGrid.append(item);
-  });
-
+  function renderMetricRows(container, rows) {
+    container.innerHTML = "";
+    rows.forEach(([label, value, variant]) => {
+      const item = document.createElement("div");
+      item.className = `metric ${variant || ""}`;
+      item.innerHTML = `<span>${label}</span><strong>${value}</strong>`;
+      container.append(item);
+    });
+  }
+  renderMetricRows(el.resultsGrid, metrics);
+  renderMetricRows(el.resultDetailGrid, details);
   el.summaryText.textContent = buildSummary(result);
   renderPrintSummary(result);
 }
@@ -1556,14 +1656,9 @@ function renderPrintSummary(result) {
     ["Sueldo base", resident, result.fixedParts.base],
     ["Complemento de formación", resident, result.fixedParts.training],
     ["Plus de insularidad", el.island.value, result.fixedParts.island],
-    ["Guardias cobradas", `${result.guards.count - result.guards.partialManualCount} guardias`, result.guards.total - result.guards.ordinaryManualAmount],
-    ["Guardias tramo normal", `${result.guards.normalGuardCount}`, 0],
-    ["Guardias 5.ª y siguientes", `${result.guards.fifthGuardCount}`, 0],
-    ["Horas laborables", formatHours(result.guards.weekdayHours), 0],
-    ["Horas festivas", formatHours(result.guards.holidayHours), 0],
-    ["Horas especiales", formatHours(result.guards.specialHours), 0]
+    ["Guardias cobradas", `${result.guards.count - result.guards.partialManualCount} guardias`, result.guards.total - result.guards.ordinaryManualAmount]
   ];
-  if (result.guards.ordinaryManualAmount > 0) devengos.push(["Turnos manuales/ordinarios", formatHours(result.guards.ordinaryManualHours), result.guards.ordinaryManualAmount]);
+  if (result.guards.partialManualCount > 0) devengos.push(["Turnos manuales/ordinarios", formatHours(result.guards.ordinaryManualHours), result.guards.ordinaryManualAmount]);
   if (result.vacationProration > 0) devengos.push(["Prorrateo vacaciones", el.prorationMode.value === "manual" ? "Manual" : `${formatInputNumber(toNumber(el.vacationDays.value))} días; media 6 meses`, result.vacationProration]);
   if (result.it) devengos.push(["Ajuste bruto IT", `${result.it.days} días; sustituye fijo proporcional`, result.it.adjustment]);
   if (result.extraPay > 0) devengos.push(["Paga extra", getExtraPayLabel(), result.extraPay]);
@@ -1593,13 +1688,13 @@ function renderPrintSummary(result) {
       </div>
       <div class="print-meta">
         <span>${generatedAt}</span>
-        <span>GuiYo (estimación orientativa, no vinculante)</span>
+        <strong>Documento no oficial</strong>
+        ${uses2027Projection() ? "<span>Estimación 2027 provisional</span>" : ""}
       </div>
     </div>
 
-    ${getCalculationNotice() ? `<p class="print-legal"><strong>${getCalculationNotice()}</strong></p>` : ""}
     <h2>Datos del cálculo</h2>
-    <table>
+    <table class="print-data">
       <tbody>
         <tr><th>Mes de nómina</th><td>${payroll}</td><th>Guardias cobradas</th><td>${guardPeriod}</td></tr>
         <tr><th>Año residencia</th><td>${resident}</td><th>Perfil</th><td>${profileLabel}</td></tr>
@@ -1611,19 +1706,20 @@ function renderPrintSummary(result) {
     </table>
 
     <h2>Devengos</h2>
-    <table>
+    <table class="print-money">
       <thead><tr><th>Concepto</th><th>Detalle</th><th>Importe</th></tr></thead>
       <tbody>
-        ${devengos.map(([concept, detail, amount]) => `<tr><td>${concept}</td><td>${detail}</td><td>${amount ? formatCurrency(amount) : ""}</td></tr>`).join("")}
+        ${devengos.map(([concept, detail, amount]) => `<tr class="${concept === "Total devengado" ? "print-total" : ""}"><td>${concept}</td><td>${detail}</td><td>${formatCurrency(amount)}</td></tr>`).join("")}
       </tbody>
     </table>
 
+    <p class="print-guard-info"><strong>Guardias:</strong> ${result.guards.count} guardias/turnos · Tramo normal: ${result.guards.normalGuardCount} · 5.ª y siguientes: ${result.guards.fifthGuardCount}<br>Horas laborables: ${formatHours(result.guards.weekdayHours)} · Festivas: ${formatHours(result.guards.holidayHours)} · Especiales: ${formatHours(result.guards.specialHours)}</p>
     <h2>Deducciones</h2>
-    <table>
+    <table class="print-money">
       <thead><tr><th>Concepto</th><th>Base o porcentaje</th><th>Importe</th></tr></thead>
       <tbody>
-        ${deductions.map(([concept, detail, amount]) => `<tr><td>${concept}</td><td>${detail}</td><td>${formatCurrency(amount)}</td></tr>`).join("")}
-        <tr><td>Total deducciones</td><td></td><td>${formatCurrency(result.socialSecurity + result.irpf)}</td></tr>
+        ${deductions.map(([concept, detail, amount]) => `<tr class="${concept === "Total Seguridad Social" ? "print-subtotal" : ""}"><td>${concept}</td><td>${detail}</td><td>${formatCurrency(amount)}</td></tr>`).join("")}
+        <tr class="print-total"><td>Total deducciones</td><td></td><td>${formatCurrency(result.socialSecurity + result.irpf)}</td></tr>
       </tbody>
     </table>
 
@@ -1631,7 +1727,11 @@ function renderPrintSummary(result) {
       <span>Neto estimado / líquido estimado a percibir</span>
       <strong>${formatCurrency(result.net)}</strong>
     </div>
-    <p class="print-legal">Documento orientativo y no vinculante. No sustituye la nómina oficial ni tiene validez administrativa.</p>
+    ${getCalculationNotice() ? `<p class="print-criteria">${getCalculationNotice()}</p>` : ""}
+    <footer class="print-footer">
+      <p>GuiYo (estimación orientativa, no vinculante)</p>
+      <p>Documento orientativo y no vinculante. No sustituye la nómina oficial ni tiene validez administrativa.</p>
+    </footer>
   `;
 }
 
@@ -1916,9 +2016,18 @@ function periodLabel(year, month) {
 
 function setStep(step) {
   state.currentStep = step;
-  el.stepPanels.forEach((panel) => panel.classList.toggle("active", panel.dataset.step === step));
+  el.stepPanels.forEach((panel) => {
+    const active = panel.dataset.step === step;
+    panel.classList.toggle("active", active);
+    if (active) {
+      const body = panel.querySelector(".step-body");
+      if (body) body.scrollTop = 0;
+    }
+  });
   document.querySelectorAll(".step-tab").forEach((tab) => {
-    tab.classList.toggle("active", tab.dataset.goStep === step);
+    const active = tab.dataset.goStep === step;
+    tab.classList.toggle("active", active);
+    if (active) tab.setAttribute("aria-current", "step"); else tab.removeAttribute("aria-current");
   });
 }
 

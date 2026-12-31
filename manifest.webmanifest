@@ -1,11 +1,11 @@
 {
-  "name": "Estimador nómina residentes IB-Salut 2026",
+  "name": "Estimador nómina residentes IB-Salut",
   "short_name": "Nómina MIR",
   "description": "Estimador orientativo de nómina mensual para residentes del IB-Salut.",
   "start_url": "/estimador-nomina-residentes-ibsalut-2026/",
   "scope": "/estimador-nomina-residentes-ibsalut-2026/",
   "display": "standalone",
-  "background_color": "#f4f6f5",
+  "background_color": "#f7f7f5",
   "theme_color": "#0f5960",
   "icons": [
     {
