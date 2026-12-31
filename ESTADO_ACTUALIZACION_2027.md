@@ -1,7 +1,7 @@
 # Actualización 2027 — contexto y hoja de trabajo
 
 Última actualización: 31-12-2026.
-Estado: fase 0 (preparación documental). Fase 1 pendiente de ejecución y validación.
+Estado: fase 1 (auditoría documental realizada; pendientes externos identificados). Fase 2 pendiente de autorización.
 Este documento es el registro de continuidad del proyecto. Complementa, no sustituye, el README.md de la app. Leer ambos antes de iniciar cualquier fase, incluso desde un chat o sesión de desarrollo nuevos.
 
 ## 1. Punto de partida
@@ -52,8 +52,8 @@ Fuentes primarias de partida: BOE (https://www.boe.es/), BOIB/CAIB (https://www.
 
 | Fase | Estado | Entregable y condición de cierre |
 |---|---|---|
-| 0. Preparación | Documentación inicial | Registro de continuidad y rama aislada desde main. |
-| 1. Auditoría normativa definitiva | Pendiente | Informe con fuentes primarias verificadas, matriz 2026/2027 por concepto y R, vigencias, importes, fórmulas, incertidumbres y decisión explícita de implementación. Sin cambios funcionales. |
+| 0. Preparación | Completada | Registro de continuidad y rama aislada desde main. |
+| 1. Auditoría normativa definitiva | Realizada; aprobación pendiente y bloqueos externos documentados | Informe con fuentes primarias verificadas, matriz 2026/2027 por concepto y R, vigencias, importes, fórmulas, incertidumbres y decisión explícita de implementación. Sin cambios funcionales. |
 | 2. Arquitectura multianual | Pendiente | Separación de datos por año y vigencia; selector 2026/2027; devengo frente a pago; calendario oficial 2027; regresión íntegra 2026. |
 | 3. Retribuciones | Pendiente | Sueldo, formación, extras, guardias normales/quinta/especiales, residencia y atrasos si proceden; trazabilidad y pruebas por R/isla. |
 | 4. Deducciones y prorrateos | Pendiente | SS/MEI/IRPF y vacaciones/IT según evidencia; conservar modos manuales; validar bases, redondeos y escenarios. |
@@ -95,3 +95,57 @@ Si una norma sigue pendiente, registrar el bloqueo y separar su implementación 
 ## 8. Reanudación desde otro chat o extensión
 
 Abrir este archivo y README.md en actualizacion-2027, leer el último registro de fase y comprobar el último commit de la rama. Retomar exclusivamente la siguiente fase autorizada; no inferir aprobaciones ni depender del historial de chat. Si faltan resultados, recuperar los informes y pruebas del repositorio.
+
+
+## 9. Fase 1 — auditoría normativa y salarial (31-12-2026)
+
+Estado: auditoría documental realizada, con incertidumbres externas explícitas. Pendiente de aprobación del usuario para fase 2. No se ha cambiado código. No se han ejecutado pruebas de navegador ni de regresión en esta fase.
+
+### Fuentes verificadas y decisiones
+
+1. [RD 951/2026, BOE-A-2026-23266](https://www.boe.es/eli/es/rd/2026/11/04/951), artículo único.5 y disposición final: desde 01-01-2027 el complemento formativo mínimo es 18/28/38/48/58% del sueldo (R1–R5). Artículo único.4: nueva jornada desde 01-09-2027. Artículo 7.1.e: protección retributiva desde el primer día de situaciones protegidas, referencia mínima de seis meses, o período efectivamente trabajado si inferior, descontando prestación SS. DA primera: estudio del plus de residencia, no cuantía nueva. [RD 1146/2006 consolidado](https://www.boe.es/buscar/act.php?id=BOE-A-2006-17498), art. 7.2: dos extras semestrales con mínimo de sueldo mensual y formación. No confundir mínimos legales con implementación de nómina local.
+2. [RDL 37/2026, BOE-A-2026-24119](https://www.boe.es/eli/es/rdl/2026/11/17/37), art. 1.1 y 1.4: incremento global máximo 4,5% desde 01-01-2027, también máximo de masa salarial laboral. No garantiza una subida idéntica en cada concepto individual. [RDL 14/2025, BOE-A-2025-24445](https://www.boe.es/diario_boe/txt.php?id=BOE-A-2025-24445), art. 2: 1,5% en 2026 y 0,5% adicional condicionado al IPC, ambos referidos a 31-12-2025, con abono del adicional en primer trimestre de 2027 y efectos 01-01-2026. [INE avance diciembre 2026](https://www.ine.es/dyngs/Prensa/es/adIPC1226.htm), publicado 30-12-2026: 3,5% interanual estimado; pendiente dato definitivo y acuerdo de aplicación. No multiplicar automáticamente la tabla 2026 por 1,005: el 0,5% tiene como base legal 2025. No aplicar nuevos mínimos 2027 a atrasos 2026.
+3. [Portal de tablas IB-Salut](https://ibsalut.es/es/servicio-salud/transparencia/transparencia-en-recursos-humanos/tablas-salariales-del-personal-del-servicio-de-salud): consultado 31-12-2026, muestra tablas 2026; no localizada tabla 2027 ni instrucción de abono específica. PDF original del usuario comprobado visualmente en páginas 6 y 11: IV, VI y VIII. Constantes 2026 de app.js cotejadas y coincidentes en sueldo, complemento, extra, guardias e indemnización. Los totales anuales publicados difieren algunos céntimos del cálculo a partir de mensualidades redondeadas; conservar valores de tabla como referencia, no ajustar artificialmente.
+4. Extras: STS 198/2026, 25-02-2026, rec. 3008/2024, ECLI ES:TS:2026:1088, CENDOJ 28079140012026100211; [texto reproducido](https://www.iberley.es/jurisprudencia/sentencia-social-tribunal-supremo-sala-lo-social-25-2-26-840736155), [SIMEBAL](https://simebal.com/simebal-logra-una-gran-victoria-judicial-para-los-residentes-el-tribunal-supremo-reconoce-el-derecho-a-cobrar-el-100-del-sueldo-base-en-las-pagas-extras/). No se recuperó el original en CENDOJ ni confirmación de ejecución generalizada. El art. 7.2 es fuente primaria suficiente para mostrar el mínimo legal por separado. Tabla VI 2026 usa base reducida 856,05 más complemento. Diferencia frente a sueldo íntegro 531,19 por extra completa en 2026. No cambiar histórico ni presentar la modalidad íntegra como pago garantizado. Proponer modo tabla/estimación de abono y modo mínimo legal, ambos claramente etiquetados, sujeto a aprobación.
+5. [Acuerdo de insularidad, comunicación Govern](https://www.caib.es/pidip2front/jsp/es/ficha-convocatoria/salud-aprueba-la-homogeneizacion-del-complemento-de-insularidad-para-todos-los-profesionales-): objetivos 205,30/410,60, pero alcance específico de residentes y cuantías 2027 no confirmados. La tabla VIII 2026 dice todo el personal, A1 Mallorca 147,09, Menorca/Ibiza 226,72 (12 mensualidades). Conservar referencia 2026 editable en 2027 hasta confirmación, etiquetada como tal; no aplicar automáticamente objetivos ni incremento estatal de residencia al ámbito autonómico.
+6. [LGSS, RDL 8/2015](https://www.boe.es/buscar/act.php?id=BOE-A-2015-11724), DT 43: MEI trabajador 0,15% en 2026 y 0,17% en 2027 (empresa 0,75/0,83). [RDL 46/2026](https://www.boe.es/buscar/doc.php?id=BOE-A-2026-26373): actualización de bases desde enero 2027, pendiente concretar parámetros aplicables. [Orden PJC/297/2026](https://www.boe.es/diario_boe/txt.php?id=BOE-A-2026-7296), tipos 2026; no basta para confirmar tipo exacto de desempleo de residente en 2027. Si CC 4,70 + desempleo 1,55 o 1,60 + FP 0,10 + MEI 0,17, total indicativo 6,52 o 6,57% sobre bases pertinentes, no sobre bruto pagado necesariamente. No activar cálculo exacto sin verificar contrato, bases, tratamiento de guardias y solidaridad. Código 2026 usa bruto × porcentaje editable (6,4% por defecto); conservar modo histórico y manual; proponer actualización estimativa explícita y modo detallado solo tras verificación.
+7. [AEAT retenciones 2027](https://sede.agenciatributaria.gob.es/Sede/Retenciones.shtml): algoritmo y servicio disponibles. Mantener tipo manual y enlace oficial; sugerencia no es cálculo AEAT. No incorporar algoritmo completo en fase 2.
+8. [Calendario CAIB 2027](https://www.caib.es/sites/calendarilaboral/es/aao_2027/), resolución 25-09-2026 y corrección: festivos generales 01-01, 06-01, 01-03, 25-03, 26-03, 29-03, 01-05, 12-10, 01-11, 06-12, 08-12, 25-12. Locales por municipio/núcleo (no por isla); conservar edición manual o incorporar selección opcional. Especiales de guardia según tabla IV 2026: 01-01, 24-12, 25-12, 31-12; continuidad 2027 provisional. Fin de semana y festivo coincidentes no se duplican.
+9. Jornada (RD 951/2026, art. 5 modificado): desde 01-09-2027 ordinaria promedio 35 h semanales, guardia máximo 17 h y suma consecutiva ordinaria+guardia máximo 17 h si no media descanso de 12 h; 68 h mensuales generales, ampliación docente justificada de un módulo y ampliación voluntaria hasta siete módulos/equivalente, condicionadas a descanso y 45 h semanales promedio trimestral (salvo otro cómputo pactado). No convertir automáticamente toda guardia laborable en 10 h: depende de horas ordinarias previas y organización. No confundir módulo con turno ni usar la aplicación como control de jornada. Guardias cortas desde septiembre son guardias reales, no necesariamente jornada ordinaria: revisar umbral 14,5 h del código sin cambiar manuales.
+10. [Instrucción IB-Salut 01/2019](https://www.ibsalut.es/docs/rrhh/normativa/instrucciones%20y%20circulares/es/2019-01-Instruccion-01-Nominas_1_23-04-19_ESP.pdf), p.6, media de seis meses para atención continuada en vacaciones, excepción tres meses A1 de especializada; falta confirmar vigencia y aplicación exacta a residentes, denominador y período. [Índice oficial RRHH IB-Salut](https://www.ibsalut.es//es/profesionales/recursos-humanos/normativa-sobre-recursos-humanos/2206-normativa-de-recursos-humanos-de-ambito-autonomico) confirma acuerdo IT 18-11-2025 ratificado 19-12-2025; [SIMEBAL](https://simebal.com/simebal-logra-que-los-medics-y-facultativs-de-balears-cobren-el-prorrateo-de-guardias-durante-la-baja-laboral/) informa inclusión de residentes. No se verificó articulado completo de acuerdo IT ni instrucción posterior. Código actual confirmado: averageGuardAmount manual × días de vacaciones / días naturales del mes de nómina (o importe manual); no calcula automáticamente media histórica. Mantener como estimación, permitir media histórica manual y no duplicar IT/guardias. No afirmar exactitud de nómina.
+
+### Matriz económica de referencia (EUR brutos)
+
+Sueldo base 2026: 1387,24. Proyección A, no oficial: 1387,24 × 1,045 = 1449,67. Formación calculada sobre base redondeada. Proyección B, condicionada: [1387,24 + (1387,24 / 1,015 × 0,005)] × 1,045 = 1456,81; aproximación si la tabla 2026 incorpora exactamente el 1,5% y se confirma el adicional. No usar B como definitivo. Extra reducida proyectada: 856,05 × 1,045 redondeada + nuevo complemento, solo escenario de abono; extra mínima legal = sueldo íntegro + formación. Año completo mismo R, 12 mensualidades y 2 extras completas; excluye residencia, guardias, deducciones y atrasos. Redondeo a céntimos por concepto; sustituir proyecciones por tabla oficial cuando exista.
+
+| R | Fijo 2026 | % mínimo 2027 | Formación A | Fijo A | Incremento fijo | Extra reducida A | Extra mínima A | Anual reducido A | Anual íntegro A | Fijo B |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|---:|
+| R1 | 1525,96 | 18% | 260,94 | 1710,61 | +184,65 | 1155,51 | 1710,61 | 22838,34 | 23948,54 | 1719,04 |
+| R2 | 1664,69 | 28% | 405,91 | 1855,58 | +190,89 | 1300,48 | 1855,58 | 24867,92 | 25978,12 | 1864,72 |
+| R3 | 1803,41 | 38% | 550,87 | 2000,54 | +197,13 | 1445,44 | 2000,54 | 26897,36 | 28007,56 | 2010,40 |
+| R4 | 1942,14 | 48% | 695,84 | 2145,51 | +203,37 | 1590,41 | 2145,51 | 28926,94 | 30037,14 | 2156,08 |
+| R5 | 2080,86 | 58% | 840,81 | 2290,48 | +209,62 | 1735,38 | 2290,48 | 30956,52 | 32066,72 | 2301,76 |
+
+Tabla anual oficial 2026 R1–R5: 20301,12; 22243,25; 24185,39; 26127,52; 28069,66. Extras oficiales 2026: 994,77; 1133,50; 1272,22; 1410,95; 1549,67. No confundir diferencia entre escenarios con incremento retributivo garantizado.
+
+Guardias: tabla IV 2026 → proyección A 2027, €/h, incremento uniforme hipotético 4,5%, sin adicional 0,5% ni nueva negociación:
+
+| R | Laborable | Festivo | 5.ª laborable | 5.ª festivo | Especial |
+|---|---:|---:|---:|---:|---:|
+| R1 | 19,29 → 20,16 | 21,21 → 22,16 | 24,12 → 25,21 | 26,51 → 27,70 | 42,43 → 44,34 |
+| R2 | 21,07 → 22,02 | 23,18 → 24,22 | 26,34 → 27,53 | 28,99 → 30,29 | 46,36 → 48,45 |
+| R3 | 23,49 → 24,55 | 25,84 → 27,00 | 29,37 → 30,69 | 32,31 → 33,76 | 51,67 → 54,00 |
+| R4/R5 | 25,90 → 27,07 | 28,48 → 29,76 | 32,38 → 33,84 | 35,61 → 37,21 | 56,99 → 59,55 |
+
+No se certifica que el incremento se aplique a cada tarifa. En fase 3 usar datos oficiales si aparecen; si no, presentar proyección editable y etiquetada. Guardias de diciembre 2026 pagadas enero 2027: tarifa de devengo 2026; eventual atraso por separado. El R de la guardia debe poder diferir del R de nómina; actualmente getGuardRate usa el R seleccionado y tarifa única 2026. Prioridad especial sobre quinta es interpretación actual, no combinación explícita de tabla. No introducir nuevo criterio sin validación.
+
+### Decisión de arquitectura para aprobación
+
+Procede fase 2 sin esperar nuevas tablas: separar ejercicio de pago, ejercicio de guardia, vigencia y estado de fuente; preservar baseline 2026. Preparar esquema versionado y calendario 2027 sin convertir estimaciones salariales en oficiales. No activar cálculos nuevos en producción. Fase 3 deberá reconsultar tablas y IPC; fase 4 necesitará validar cotización y prorrateos; fase 5 deberá confirmar aplicación local de jornada. Registrar bloqueos por concepto y ofrecer manual cuando proceda. No se autoriza por este informe ni la modificación de main ni el avance automático.
+
+### Comprobaciones realmente realizadas
+
+- Lectura de fuentes BOE, CAIB, IB-Salut, INE, AEAT y fuentes secundarias identificadas.
+- Extracción del PDF original y render/inspección visual de páginas 6 y 11; cotejo de constantes de app.js recuperado de rama de trabajo.
+- Inspección estática de getGuardRate, getGuardIndex, getVacationProrationAmount, getSocialSecurityAmount e IRPF. Cálculos de proyección reproducidos aritméticamente. No se ejecutó la aplicación ni pruebas de regresión.
+- Pendientes: tabla 2027 IB-Salut, aplicación local de subida y extras, IPC definitivo/acuerdo atrasos, insularidad residentes, cotización específica, texto íntegro IT y criterio vacacional, implementación local de jornada. No se afirma haber resuelto estos bloqueos.
