@@ -91,6 +91,45 @@ const payrollDataMeta = {
   fifthGuardRule: "Las guardias 5.ª y siguientes usan el tramo oficial si el día no es especial. En días especiales se prioriza la tarifa especial."
 };
 
+// A revision is selected by date of payroll or performance, never by the
+// currently selected calendar year alone. Pending data must not fall back.
+const payrollRevisions = [
+  {
+    validFrom: "2026-01-01", validThrough: "2026-12-31",
+    status: "official-table", source: payrollDataMeta.source,
+    salaryTables, islandAllowance, guardRates
+  },
+  {
+    validFrom: "2027-01-01", validThrough: "2027-12-31",
+    status: "pending", source: null,
+    salaryTables: null, islandAllowance: null, guardRates: null
+  }
+];
+
+function getPayrollRevision(date) {
+  return payrollRevisions.find(revision => date >= revision.validFrom && date <= revision.validThrough) || null;
+}
+
+function getPayrollDate() {
+  // Monthly fixed pay: use the first day; intra-month changes require an
+  // explicit rule in the relevant later phase, not automatic extrapolation.
+  return dateKey(toNumber(el.year.value), toNumber(el.month.value), 1);
+}
+
+function getPayrollSalaryTable(profile, date = getPayrollDate()) {
+  return getPayrollRevision(date)?.salaryTables?.[profile] || null;
+}
+
+function getGuardRevision(date) {
+  const revision = getPayrollRevision(date);
+  if (revision?.guardRates) return revision;
+  // Compatibility: only the unpopulated 2025 period may explicitly use 2026.
+  if (date.startsWith("2025-") && el.use2026RatesForPastGuards.checked) {
+    return getPayrollRevision("2026-01-01");
+  }
+  return null;
+}
+
 const extraPayRules = {
   months: [6, 12],
   source: "Tabla VI: paga extraordinaria por año de residencia."
@@ -103,7 +142,12 @@ const specialDays = {
   "2026-01-01": "Año Nuevo",
   "2026-12-24": "Especial IB-Salut",
   "2026-12-25": "Navidad",
-  "2026-12-31": "Revisar 31/12"
+  "2026-12-31": "Revisar 31/12",
+  // 2027: continuity of 2026 special-day pattern pending official tariff confirmation.
+  "2027-01-01": "Año Nuevo (especial provisional)",
+  "2027-12-24": "Especial provisional",
+  "2027-12-25": "Navidad (especial provisional)",
+  "2027-12-31": "Revisar 31/12 (especial provisional)"
 };
 
 const publicHolidays = {
@@ -122,7 +166,20 @@ const publicHolidays = {
   "2026-10-12": "Fiesta Nacional",
   "2026-12-08": "Inmaculada",
   "2026-12-25": "Navidad",
-  "2026-12-26": "Segunda fiesta de Navidad"
+  "2026-12-26": "Segunda fiesta de Navidad",
+  // CAIB: calendario laboral general 2027, resolución de 25-09-2026.
+  "2027-01-01": "Año Nuevo",
+  "2027-01-06": "Epifanía",
+  "2027-03-01": "Día de las Illes Balears",
+  "2027-03-25": "Jueves Santo",
+  "2027-03-26": "Viernes Santo",
+  "2027-03-29": "Lunes de Pascua",
+  "2027-05-01": "Día del Trabajador",
+  "2027-10-12": "Fiesta Nacional",
+  "2027-11-01": "Todos los Santos",
+  "2027-12-06": "Constitución",
+  "2027-12-08": "Inmaculada",
+  "2027-12-25": "Navidad"
 };
 
 const irpfSuggestions = {
@@ -179,6 +236,8 @@ const el = {
   year: document.querySelector("#year"),
   month: document.querySelector("#month"),
   guardYear: document.querySelector("#guardYear"),
+  guardResidencyYear: document.querySelector("#guardResidencyYear"),
+  resultStatus: document.querySelector("#resultStatus"),
   guardMonth: document.querySelector("#guardMonth"),
   customGuardMonth: document.querySelector("#customGuardMonth"),
   guardMonthControls: document.querySelector("#guardMonthControls"),
@@ -262,7 +321,7 @@ function wireEvents() {
   el.copyBtn.addEventListener("click", copySummary);
   el.printBtn.addEventListener("click", () => {
     calculate();
-    window.print();
+    if (!el.printBtn.disabled) window.print();
   });
   el.stepTabs.forEach((button) => {
     button.addEventListener("click", () => setStep(button.dataset.goStep));
@@ -315,7 +374,7 @@ function handleChange(event) {
     renderCalendar();
   }
 
-  if (target.id === "residencyYear" || target.id === "profile") {
+  if (target.id === "residencyYear" || target.id === "profile" || target.id === "guardResidencyYear") {
     renderGuardList();
   }
 
@@ -350,6 +409,11 @@ function handleChange(event) {
     const patch = { scope: target.value };
     if (!guard.hoursEdited && !isDec31(key)) patch.hours = defaultHoursForGuard(key, target.value);
     updateGuard(key, patch);
+    return;
+  }
+
+  if (target.matches("[data-guard-residency]")) {
+    updateGuard(target.dataset.guardResidency, { residencyOverride: target.value });
     return;
   }
 
@@ -395,6 +459,7 @@ function resetAll() {
   el.customGuardMonth.checked = false;
   el.guardMonthControls.classList.add("hidden");
   el.use2026RatesForPastGuards.checked = false;
+  el.guardResidencyYear.value = "";
   el.scope.value = "hospital";
   el.irpf.value = "17";
   el.socialSecurity.value = String(socialSecurityDefaults.rate);
@@ -485,6 +550,7 @@ function createGuard(key) {
   const dec31 = isDec31(key);
   return {
     date: key,
+    residencyOverride: "",
     scope,
     dayType,
     dayTypeEdited: false,
@@ -580,6 +646,7 @@ function renderGuardList() {
   guards.forEach((guard) => {
     const guardIndex = getGuardIndex(guard.date);
     const calc = getGuardAmount(guard, el.residencyYear.value, guardIndex);
+    const ratePending = requiresAutomaticRate(guard) && !getGuardRevision(guard.date);
     const partial = guard.hours > 0 && guard.hours < 14.5;
     const row = document.createElement("div");
     row.className = `guard-row ${partial ? "is-partial" : ""}`;
@@ -587,7 +654,7 @@ function renderGuardList() {
       <div class="guard-top">
         <div class="guard-date">
           ${formatDateShort(guard.date)}
-          <span>${guardIndex ? `${guardIndex}.ª guardia · ` : ""}${scopeLabels[guard.scope]} · ${typeLabels[guard.dayType]}</span>
+          <span>${guardIndex ? `${guardIndex}.ª guardia · ` : ""}${getGuardResidency(guard, el.residencyYear.value)} · ${scopeLabels[guard.scope]} · ${typeLabels[guard.dayType]}</span>
           ${calc.isFifthRate ? '<em>5.ª y sig.</em>' : ""}
           ${guard.hoursEdited || guard.dayTypeEdited ? '<em>Editada</em>' : ""}
         </div>
@@ -608,14 +675,14 @@ function renderGuardList() {
         <label>Horas
           <input data-guard-hours="${guard.date}" type="number" min="0" max="24" step="0.5" value="${formatInputNumber(guard.hours)}">
         </label>
-        <div class="rate">${calc.rateLabel}<br><strong>${formatCurrency(calc.amount)}</strong></div>
+        <div class="rate">${ratePending ? "Tarifa pendiente" : calc.rateLabel}<br><strong>${ratePending ? "—" : formatCurrency(calc.amount)}</strong></div>
         <button type="button" class="icon-btn" aria-label="Eliminar guardia">×</button>
       </div>
 
       ${isDec31(guard.date) ? renderDec31Controls(guard) : ""}
       ${partial ? renderPartialControls(guard) : ""}
 
-      <details class="guard-details"${guard.hoursMode === "schedule" || guard.paymentOverride !== "auto" ? " open" : ""}>
+      <details class="guard-details"${guard.hoursMode === "schedule" || guard.paymentOverride !== "auto" || guard.residencyOverride ? " open" : ""}>
         <summary>Editar pago</summary>
         <div class="guard-extra-grid">
           <label>Horas
@@ -625,6 +692,12 @@ function renderGuardList() {
             </select>
           </label>
           ${guard.hoursMode === "schedule" ? renderTimeControls(guard) : ""}
+          <label>R al realizar guardia
+            <select data-guard-residency="${guard.date}">
+              <option value=""${!guard.residencyOverride ? " selected" : ""}>R del mes de guardias</option>
+              ${["R1", "R2", "R3", "R4", "R5"].map(r => `<option value="${r}"${guard.residencyOverride === r ? " selected" : ""}>${r}</option>`).join("")}
+            </select>
+          </label>
           <label>Pago
             <select data-payment-override="${guard.date}">
               <option value="auto"${guard.paymentOverride === "auto" ? " selected" : ""}>Tarifa automática</option>
@@ -704,6 +777,7 @@ function calculate() {
   const validation = validateInputs();
   if (!validation.ok) {
     showWarning(validation.message, true);
+    clearResults(validation.message);
     return;
   }
 
@@ -711,13 +785,43 @@ function calculate() {
   if (softWarning) showWarning(softWarning, false);
   else hideWarning();
 
-  const table = salaryTables[el.profile.value];
-  if (!table.enabled) {
-    showWarning(table.message, true);
+  const table = getPayrollSalaryTable(el.profile.value);
+  if (!table?.enabled) {
+    const message = getPayrollRevision(getPayrollDate())?.status === "pending"
+      ? "Retribuciones 2027 pendientes de validación."
+      : (table?.message || "No hay tabla salarial para este ejercicio.");
+    showWarning(message, true);
+    clearResults(message);
     return;
   }
 
+  // Unknown automatic rates must not be silently valued at zero.
+  const missingGuard = sortedGuards().find(guard =>
+    requiresAutomaticRate(guard) && !getGuardRevision(guard.date));
+  if (missingGuard) {
+    const message = missingGuard.date.startsWith("2025-")
+      ? "Tarifas 2025 no cargadas. Usa importe manual o confirma tarifas 2026."
+      : "Tarifa de guardia pendiente. Introduce precio o importe manual.";
+    showWarning(message, true);
+    clearResults(message);
+    return;
+  }
+  el.resultStatus.classList.add("hidden");
+  el.resultStatus.textContent = "";
+  el.copyBtn.disabled = false;
+  el.printBtn.disabled = false;
   renderResults(computePayroll());
+}
+
+function clearResults(message) {
+  el.netTotal.textContent = "—";
+  el.resultsGrid.innerHTML = "";
+  el.summaryText.textContent = "";
+  el.printSummary.innerHTML = "";
+  el.resultStatus.textContent = message;
+  el.resultStatus.classList.remove("hidden");
+  el.copyBtn.disabled = true;
+  el.printBtn.disabled = true;
 }
 
 function computePayroll() {
@@ -755,15 +859,15 @@ function computePayroll() {
 }
 
 function getBaseSalary(profile, residencyYear) {
-  return salaryTables[profile]?.baseSalary?.[residencyYear] || 0;
+  return getPayrollSalaryTable(profile)?.baseSalary?.[residencyYear] || 0;
 }
 
 function getTrainingSupplement(profile, residencyYear) {
-  return salaryTables[profile]?.trainingComplement?.[residencyYear] || 0;
+  return getPayrollSalaryTable(profile)?.trainingComplement?.[residencyYear] || 0;
 }
 
 function getIslandAllowance(island) {
-  return islandAllowance[island] || 0;
+  return getPayrollRevision(getPayrollDate())?.islandAllowance?.[island] || 0;
 }
 
 function getFixedMonthlySalary(profile, residencyYear, island) {
@@ -772,7 +876,7 @@ function getFixedMonthlySalary(profile, residencyYear, island) {
 
 function getExtraPay(profile, residencyYear, includeExtraPay) {
   if (!includeExtraPay) return 0;
-  return salaryTables[profile]?.extraPay?.[residencyYear] || 0;
+  return getPayrollSalaryTable(profile)?.extraPay?.[residencyYear] || 0;
 }
 
 function getGrossTotal(fixed, guards, vacationProration, extraPay) {
@@ -843,8 +947,16 @@ function countsAsAutomaticGuard(guard) {
   return guard.paymentOverride !== "manualAmount";
 }
 
-function getGuardRate(residencyYear, dayType, guardIndex, paymentType) {
-  const rates = guardRates.facultyResident[residencyYear];
+function getGuardResidency(guard, payrollResidency) {
+  return guard.residencyOverride || el.guardResidencyYear.value || payrollResidency;
+}
+
+function requiresAutomaticRate(guard) {
+  return guard.paymentOverride === "auto" && (guard.paymentType || "guard") === "guard";
+}
+
+function getGuardRate(residencyYear, dayType, guardIndex, paymentType, performanceDate = dateKey(getGuardPeriod().year, getGuardPeriod().month, 1)) {
+  const rates = getGuardRevision(performanceDate)?.guardRates?.facultyResident?.[residencyYear];
   if (!rates || paymentType !== "guard") return 0;
   if (dayType === "special") return rates.special;
   const rateGroup = guardIndex >= 5 ? rates.fifthAndFollowing : rates.normal;
@@ -855,7 +967,8 @@ function getGuardAmount(guard, residencyYear, guardIndex) {
   const hours = safePositive(guard.hours);
   const canUseAutomaticRates = canUseRatesForGuard(guard);
   const paymentType = guard.paymentType || "guard";
-  const automaticRate = canUseAutomaticRates ? getGuardRate(residencyYear, guard.dayType, guardIndex, paymentType) : 0;
+  const automaticRate = canUseAutomaticRates && getGuardRevision(guard.date)
+    ? getGuardRate(getGuardResidency(guard, residencyYear), guard.dayType, guardIndex, paymentType, guard.date) : 0;
   const partial = hours > 0 && hours < 14.5;
 
   if (guard.paymentOverride === "manualAmount") {
@@ -974,14 +1087,16 @@ function buildSummary(result) {
   const partialText = result.guards.partialManualCount > 0
     ? ` + ${result.guards.partialManualCount} turno${result.guards.partialManualCount === 1 ? " parcial" : "s parciales"}`
     : "";
-  return `${resident} ${island} · nómina ${payroll} · guardias ${guards} · ${guardText}${partialText} · IRPF ${formatPercent(result.irpfRate)} · bruto estimado ${formatCurrency(result.gross)} · neto estimado ${formatCurrency(result.net)}.`;
+  const guardResidents = [...new Set(sortedGuards().map(guard => getGuardResidency(guard, resident)))];
+  const guardRText = guardResidents.some(r => r !== resident) ? ` · R guardias ${guardResidents.join("/")}` : "";
+  return `${resident} ${island}${guardRText} · nómina ${payroll} · guardias ${guards} · ${guardText}${partialText} · IRPF ${formatPercent(result.irpfRate)} · bruto estimado ${formatCurrency(result.gross)} · neto estimado ${formatCurrency(result.net)}.`;
 }
 
 function renderPrintSummary(result) {
   const payroll = periodLabel(toNumber(el.year.value), toNumber(el.month.value));
   const guardPeriod = periodLabel(getGuardPeriod().year, getGuardPeriod().month);
   const generatedAt = new Intl.DateTimeFormat("es-ES", { dateStyle: "short", timeStyle: "short" }).format(new Date());
-  const profileLabel = salaryTables[el.profile.value].label;
+  const profileLabel = getPayrollSalaryTable(el.profile.value).label;
   const resident = el.residencyYear.value;
   const devengos = [
     ["Sueldo base", resident, result.fixedParts.base],
@@ -1004,7 +1119,7 @@ function renderPrintSummary(result) {
       <img class="print-logo" src="assets/favicon.svg" alt="">
       <div>
         <h1>Resumen estimativo de nómina</h1>
-        <p>Residentes IB-Salut 2026</p>
+        <p>Residentes IB-Salut ${el.year.value}</p>
       </div>
       <div class="print-meta">
         <span>${generatedAt}</span>
@@ -1017,6 +1132,8 @@ function renderPrintSummary(result) {
       <tbody>
         <tr><th>Mes de nómina</th><td>${payroll}</td><th>Guardias cobradas</th><td>${guardPeriod}</td></tr>
         <tr><th>Año residencia</th><td>${resident}</td><th>Perfil</th><td>${profileLabel}</td></tr>
+        ${sortedGuards().some(guard => getGuardResidency(guard, resident) !== resident)
+          ? `<tr><th>R guardias</th><td colspan="3">${[...new Set(sortedGuards().map(guard => getGuardResidency(guard, resident)))].join(" / ")}</td></tr>` : ""}
         <tr><th>Isla</th><td>${el.island.value}</td><th>Ámbito</th><td>${scopeLabels[el.scope.value]}</td></tr>
         <tr><th>IRPF</th><td>${formatPercent(result.irpfRate)}</td><th>Seguridad Social</th><td>${formatPercent(result.socialSecurityRate)}</td></tr>
       </tbody>
@@ -1087,7 +1204,7 @@ function validateInputs() {
 
 function getSoftWarning() {
   const guardPeriod = getGuardPeriod();
-  if (guardPeriod.year !== 2026 && !el.use2026RatesForPastGuards.checked) {
+  if (guardPeriod.year === 2025 && !el.use2026RatesForPastGuards.checked) {
     return "Tarifas 2025 no cargadas. Usa importes manuales o confirma tarifas 2026.";
   }
   for (const guard of state.guards.values()) {
@@ -1103,8 +1220,7 @@ function getSoftWarning() {
 }
 
 function canUseRatesForGuard(guard) {
-  const year = parseDateKey(guard.date).getFullYear();
-  return year === 2026 || el.use2026RatesForPastGuards.checked || guard.paymentOverride !== "auto";
+  return Boolean(getGuardRevision(guard.date)) || guard.paymentOverride !== "auto";
 }
 
 function defaultHoursForGuard(key, scope) {
@@ -1160,7 +1276,8 @@ function timeToMinutes(value) {
 
 function updateCalendarHint() {
   const text = el.scope.value === "primary" ? "CS: 14,5 h L-J; 17 h V" : el.scope.value === "hospital" ? "Hospital: 17 h laborable" : "Manual editable";
-  el.calendarHint.textContent = text;
+  const notice = getGuardPeriod().year === 2027 ? " · Especiales provisionales; festivos locales editables." : "";
+  el.calendarHint.textContent = text + notice;
 }
 
 function updateMonthLabels() {
@@ -1173,7 +1290,8 @@ function updateMonthLabels() {
   el.paidGuardsLabel.textContent = guardText;
   el.guardPayrollLabel.textContent = payrollText;
   el.guardPaidLabel.textContent = guardText;
-  el.use2026RatesWrap.classList.toggle("hidden", guardPeriod.year === 2026);
+  el.use2026RatesWrap.classList.toggle("hidden", guardPeriod.year !== 2025);
+  if (guardPeriod.year !== 2025) el.use2026RatesForPastGuards.checked = false;
 }
 
 function getGuardPeriod() {

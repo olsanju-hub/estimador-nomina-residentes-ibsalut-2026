@@ -3,11 +3,11 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="description" content="Estimador orientativo de nómina mensual para residentes del IB-Salut en 2026.">
+    <meta name="description" content="Estimador orientativo de nómina mensual para residentes del IB-Salut en 2026 y 2027.">
     <meta name="theme-color" content="#0f5960">
     <meta name="apple-mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-title" content="Nómina MIR">
-    <title>Estimador nómina residentes IB-Salut 2026</title>
+    <title>Estimador nómina residentes IB-Salut</title>
     <link rel="manifest" href="manifest.webmanifest">
     <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
     <link rel="apple-touch-icon" href="assets/apple-touch-icon.png">
@@ -18,7 +18,7 @@
       <header class="topbar">
         <img class="app-logo" src="assets/favicon.svg" alt="" width="56" height="56">
         <div>
-          <h1>Estimador nómina residentes IB-Salut 2026</h1>
+          <h1>Estimador nómina residentes IB-Salut</h1>
           <p>Solo personal sanitario en formación.</p>
         </div>
       </header>
@@ -81,7 +81,10 @@
             <div class="grid two">
               <label>
                 Año nómina
-                <input id="year" type="number" min="2026" max="2028" value="2026">
+                <select id="year">
+                  <option value="2026" selected>2026</option>
+                  <option value="2027">2027</option>
+                </select>
               </label>
 
               <label>
@@ -104,7 +107,11 @@
               <div id="guardMonthControls" class="grid two hidden">
                 <label>
                   Año guardias
-                  <input id="guardYear" type="number" min="2025" max="2028" value="2026">
+                  <select id="guardYear">
+                    <option value="2025">2025</option>
+                    <option value="2026" selected>2026</option>
+                    <option value="2027">2027</option>
+                  </select>
                 </label>
                 <label>
                   Mes
@@ -168,6 +175,18 @@
               <span>Nómina: <strong id="guardPayrollLabel">mayo 2026</strong></span>
               <span>Marca guardias realizadas en: <strong id="guardPaidLabel">abril 2026</strong></span>
             </div>
+
+            <label>
+              R al realizar guardias
+              <select id="guardResidencyYear">
+                <option value="" selected>Igual que nómina</option>
+                <option value="R1">R1</option>
+                <option value="R2">R2</option>
+                <option value="R3">R3</option>
+                <option value="R4">R4</option>
+                <option value="R5">R5</option>
+              </select>
+            </label>
 
             <div class="section-head compact-head">
               <label class="mini-field">
@@ -261,6 +280,7 @@
                   <button type="button" id="resetBtn" class="ghost small">Restablecer</button>
                 </div>
               </div>
+              <p id="resultStatus" class="warning hidden" role="status"></p>
               <div id="resultsGrid" class="results-grid"></div>
               <div class="summary-box" id="summaryText"></div>
             </section>

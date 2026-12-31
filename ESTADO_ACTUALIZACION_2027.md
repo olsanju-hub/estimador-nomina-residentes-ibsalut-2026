@@ -1,7 +1,7 @@
 # Actualización 2027 — contexto y hoja de trabajo
 
 Última actualización: 31-12-2026.
-Estado: fase 1 (auditoría documental realizada; pendientes externos identificados). Fase 2 pendiente de autorización.
+Estado: fase 2 (arquitectura multianual implementada y regresión lógica ejecutada; prueba visual pendiente). Fase 3 pendiente de autorización.
 Este documento es el registro de continuidad del proyecto. Complementa, no sustituye, el README.md de la app. Leer ambos antes de iniciar cualquier fase, incluso desde un chat o sesión de desarrollo nuevos.
 
 ## 1. Punto de partida
@@ -53,8 +53,8 @@ Fuentes primarias de partida: BOE (https://www.boe.es/), BOIB/CAIB (https://www.
 | Fase | Estado | Entregable y condición de cierre |
 |---|---|---|
 | 0. Preparación | Completada | Registro de continuidad y rama aislada desde main. |
-| 1. Auditoría normativa definitiva | Realizada; aprobación pendiente y bloqueos externos documentados | Informe con fuentes primarias verificadas, matriz 2026/2027 por concepto y R, vigencias, importes, fórmulas, incertidumbres y decisión explícita de implementación. Sin cambios funcionales. |
-| 2. Arquitectura multianual | Pendiente | Separación de datos por año y vigencia; selector 2026/2027; devengo frente a pago; calendario oficial 2027; regresión íntegra 2026. |
+| 1. Auditoría normativa definitiva | Realizada; continuación autorizada, bloqueos externos documentados | Informe con fuentes primarias verificadas, matriz 2026/2027 por concepto y R, vigencias, importes, fórmulas, incertidumbres y decisión explícita de implementación. Sin cambios funcionales. |
+| 2. Arquitectura multianual | Implementada; regresión lógica OK, navegador pendiente | Separación de datos por año y vigencia; selector 2026/2027; devengo frente a pago; calendario oficial 2027; regresión íntegra 2026. |
 | 3. Retribuciones | Pendiente | Sueldo, formación, extras, guardias normales/quinta/especiales, residencia y atrasos si proceden; trazabilidad y pruebas por R/isla. |
 | 4. Deducciones y prorrateos | Pendiente | SS/MEI/IRPF y vacaciones/IT según evidencia; conservar modos manuales; validar bases, redondeos y escenarios. |
 | 5. Jornada y guardias | Pendiente | Reglas temporales confirmadas, excepciones y transiciones; sin imponer duraciones no verificadas. |
@@ -149,3 +149,30 @@ Procede fase 2 sin esperar nuevas tablas: separar ejercicio de pago, ejercicio d
 - Extracción del PDF original y render/inspección visual de páginas 6 y 11; cotejo de constantes de app.js recuperado de rama de trabajo.
 - Inspección estática de getGuardRate, getGuardIndex, getVacationProrationAmount, getSocialSecurityAmount e IRPF. Cálculos de proyección reproducidos aritméticamente. No se ejecutó la aplicación ni pruebas de regresión.
 - Pendientes: tabla 2027 IB-Salut, aplicación local de subida y extras, IPC definitivo/acuerdo atrasos, insularidad residentes, cotización específica, texto íntegro IT y criterio vacacional, implementación local de jornada. No se afirma haber resuelto estos bloqueos.
+
+
+## 10. Fase 2 — arquitectura multianual (31-12-2026)
+
+Autorización recibida para continuar. Referencia de partida: rama actualizacion-2027 en 14b75a50b24b9b77ef703574b155805f3e246284; main en 937bdca159aef93c768ddd7b3853af1cffe7c3fa. Se mantiene el despliegue estable.
+
+### Rectificación documental: paga extraordinaria íntegra
+
+La novedad relevante modifica la conclusión provisional de fase 1. [SIMEBAL, 4-11-2026](https://simebal.com/paga-extra-residentes-simebal-consigue-que-se-haga-efectivo-el-cobro-de-la-paga-extra-integra-de-los-medicos-residentes-de-baleares-y-con-caracter-retroactivo-de-un-ano/) comunicó el compromiso del Govern de abonar la extra íntegra y diferencias de un año. [SIMEBAL, 21-12-2026 (actualizado 22-12)](https://simebal.com/nuevo-exito-de-simebal-los-mir-cobraran-la-paga-extraordinaria-integra-y-los-atrasos/) confirmó el abono en la nómina de diciembre de 2026 y las diferencias de diciembre 2025 y junio 2026; junio 2025 queda condicionado a reclamaciones y se prevé para 2027. Son comunicaciones del sindicato, no una tabla retributiva oficial ni una certificación individual. La base jurídica es [RD 1146/2006, art. 7.2](https://www.boe.es/buscar/act.php?id=BOE-A-2006-17498), que establece sueldo mensual y complemento de formación como mínimo de cada extra semestral.
+
+Decisión para fase 3: extra íntegra como criterio de abono desde diciembre de 2026 y en junio/diciembre de 2027, con devengo semestral y prorrata por período si procede. Preservar modo histórico de tabla reducida para simulaciones anteriores y distinguir diferencias/atrasos de la extra corriente; no sumar atrasos automáticamente ni duplicar la paga. Verificar fecha de efectos, devengo parcial y detalle de ejecución, y sustituir supuestos por documentación oficial cuando esté disponible. Con la tabla de enero de 2026 y semestre completo al mismo R, R4: 1387,24 + 554,90 = 1942,14 EUR; diferencia respecto a 1410,95 de tabla VI: 531,19 EUR. No incluye insularidad ni guardias. La cuantía de 2027 dependerá de las retribuciones efectivas. No se ha introducido el cambio monetario aún: esta fase conserva estrictamente los cálculos reproducibles de 2026.
+
+### Cambios técnicos
+
+- app.js: registro payrollRevisions por intervalo de vigencia, estado y fuente. El fijo/extra/residencia usan el período de nómina; las guardias consultan la fecha de realización (no la de pago). Se preservan constantes 2026 sin modificaciones. El registro 2027 está pendiente y contiene null, no importes cero ni proyecciones sin validar. La selección del fijo por primer día del mes todavía no resuelve cambios intra-mensuales, reservados a fase 3.
+- R de guardias: por defecto sigue el R de nómina; permite seleccionar otro R para todo el mes y sobrescribirlo por turno en Editar pago. Manuales, horas, fechas, IRPF y tramo cronológico siguen funcionando. El R distinto se refleja en lista, resumen y PDF. Esto permite representar un mes de transición de R sin fijar tarifa vieja.
+- index.html: selector de nómina 2026/2027 y de realización 2025/2026/2027; título de app sin año fijo, período de PDF dinámico. Si falta tabla 2027 se muestra aviso breve y se retiran resultados anteriores, copia e impresión hasta que exista dato válido. No se confunde 2027 con 2026 ni se permite copia de neto incompleto. En 2025 se conserva opción explícita de usar tarifas 2026 o manual; cambio deliberado de seguridad: si hay guardia automática de 2025 sin tabla ni autorización de aproximación se bloquea resultado, antes podía mostrar importe cero. Tarifa pendiente se indica con guion, no importe cero.
+- Calendario general 2027 incorporado a partir de [CAIB, resolución 25-09-2026, BOIB de 29-09-2026](https://www.caib.es/sites/calendarilaboral/es/aao_2027/), y corrección enlazada en el portal. Los doce festivos generales han sido contrastados de nuevo; locales siguen editables por guardia, no generalizados por isla. Días especiales 2027 se marcan como provisionales, siguiendo el patrón de 2026 hasta disponer de tabla específica. No hay modificaciones de jornada, cotizaciones, vacaciones ni precios en esta fase.
+- Se conserva CSS, calendario coloreado, icono y manifest originales; actualizar nombre del manifest y validar PWA en fase 6. No se ha creado un backend ni se han añadido dependencias.
+
+### Pruebas y limitaciones
+
+- node --check app.js y node --check tests/phase2-regression.cjs: OK.
+- tests/phase2-regression.cjs: usa Node y VM, sin dependencias; ejecutar con directorio del baseline 937bdca y del candidato. 405 objetos completos de cálculo 2026 idénticos a baseline (R1–R5, tres islas, tres meses, tres ámbitos, tres modos de vacaciones, extra, manuales, IRPF), y 240 cálculos por R, tipo de día, índice y horas también idénticos.
+- Casos añadidos: R de guardias separado y excepción por turno, quinta/sexta, manual preservado, diciembre 2026/enero 2027, 12 festivos generales, bloqueo de tarifa no disponible, 2025 con confirmación o manual, ausencia de resultado/impresión cuando falta dato, resumen y HTML de impresión con R histórico. Todos OK en VM.
+- Se intentó Playwright con Chromium local; el ejecutable de Chromium no está instalado en el entorno (ruta /usr/lib/chromium/chromium inexistente). No se certifican captura visual, impresión A4, consola de navegador ni instalación PWA. Pruebas visuales obligatorias pendientes antes de publicación. El test lógico no simula el layout ni los eventos de un navegador real.
+- Siguiente acción autorizable: fase 3, confirmar importes retributivos 2027, decidir escenarios provisionales, aplicar extra íntegra documentada a diciembre 2026 y desde 2027, y tratar atrasos por separado. No iniciar sin autorización.
