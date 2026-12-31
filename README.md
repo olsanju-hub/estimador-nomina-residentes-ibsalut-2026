@@ -26,7 +26,7 @@ Fecha de actualización de las fuentes 2026: 9 de junio de 2026. Revisión de de
 
 La app conserva los datos oficiales del PDF 2026 para sueldo base, complemento de formación, paga extraordinaria histórica, guardias de residentes facultativos e indemnización por residencia. La hora ordinaria para turnos parciales no se calcula con tarifa inventada: queda como campo manual editable.
 
-- [RD 951/2026](https://www.boe.es/eli/es/rd/2026/11/04/951), art. único.5: nuevos mínimos de formación desde 01-01-2027.
+- [RD 951/2026](https://www.boe.es/eli/es/rd/2026/11/04/951), art. único.5: nuevos mínimos de formación desde 01-01-2027; art. único.4 y disposición final: nueva jornada desde 01-09-2027.
 - [RDL 37/2026](https://www.boe.es/eli/es/rdl/2026/11/17/37), art. 1: incremento global máximo, no tarifa individual garantizada.
 - [RD 1146/2006, art. 7.2](https://www.boe.es/buscar/act.php?id=BOE-A-2006-17498): paga extraordinaria; [SIMEBAL, 21-12-2026](https://simebal.com/nuevo-exito-de-simebal-los-mir-cobraran-la-paga-extraordinaria-integra-y-los-atrasos/) informa abono íntegro y atrasos.
 - [RDL 14/2025](https://www.boe.es/diario_boe/txt.php?id=BOE-A-2025-24445), adicional condicionado 2026: no aplicado en esta versión.
@@ -51,7 +51,8 @@ Registro de continuidad, fuentes y pruebas: [ESTADO_ACTUALIZACION_2027.md](ESTAD
 - Vacaciones: media de atención continuada percibida en seis nóminas anteriores, introducida como media conocida o calculada a partir de seis importes (un cero explícito cuenta). Por días naturales del mes para períodos parciales, criterio estimativo, con importe manual alternativo. No usar de forma automática el número de guardias habituales ni una media ficticia.
 - IT: estimación del 100% de retribución fija proporcional + media de guardias anterior al inicio de la baja (seis meses, o período efectivamente trabajado si inferior desde 2027). El importe conjunto de prestación y complemento sustituye la parte fija del período de IT; no es un pago añadido al íntegro. Puede introducirse ese bruto manualmente. No se calculan prestaciones separadas, liquidaciones de IT ni bases especiales; introducir bases/cuota efectivas. No duplicar con vacaciones, extras o guardias cobradas. Ámbito: IT común, accidente o enfermedad profesional; no se automatizan otros permisos protegidos.
 
-- Las guardias 5.ª y siguientes aplican el tramo oficial de personal facultativo en formación si el día no es especial.
+- Hasta agosto de 2027 se conservan los horarios de referencia históricos (editables). Desde el **1 de septiembre de 2027**, según fecha de realización, no se presupone la duración local: introducir horas reales o importe total manual. Avisos de 17 h por guardia o suma consecutiva con jornada ordinaria, y 68 h mensuales generales. Las ampliaciones exigen condiciones legales; hasta siete módulos equivalentes (119 h) no significa autorización automática. Los avisos no recortan los importes. No es registro de jornada ni comprueba descansos, jornada semanal/trimestral o autorizaciones.
+- Las guardias 5.ª y siguientes aplican el tramo oficial de personal facultativo en formación si el día no es especial (proyección en 2027). Tras septiembre se mantiene **provisionalmente** el orden de guardias elegibles por fecha, no por módulos de 17 h: no se ha localizado una instrucción retributiva local que defina el nuevo cómputo. Las horas se cuentan por separado; turno corto puede ser guardia. Precio/importe manual prevalece.
 - En días especiales se prioriza la tarifa especial de la Tabla IV sobre tarifa normal y sobre tarifa de 5.ª guardia y siguientes; la tabla no indica una combinacion separada.
 - El resumen final puede imprimirse o guardarse como PDF con `Imprimir / PDF`; es orientativo y no oficial.
 - Incluye icono local, favicon y manifest PWA sin logos oficiales.
@@ -70,8 +71,9 @@ Los datos editables están al inicio de `app.js`:
 - `irpfSuggestions`
 - `socialSecurityDefaults`
 - `socialSecurityRules` (tipos del trabajador, topes, mínimo y solidaridad por ejercicio)
+- `guardWorkingTimeRules` (fecha de vigencia y referencias de jornada)
 
-La logística de guardias se configura en `defaultHoursForGuard`: hospital, centro de salud y modo manual. El 31 de diciembre se fuerza a revisión por posible variabilidad de horas/tarifa.
+La logística de guardias se configura en `defaultHoursForGuard`: hospital, centro de salud y modo manual hasta agosto de 2027; desde septiembre, horas sin preasignación por falta de horario local confirmado. El 31 de diciembre se fuerza a revisión por posible variabilidad de horas/tarifa, con opción de indicar horas reales y tipo de día.
 
 ## Publicación en GitHub Pages
 
