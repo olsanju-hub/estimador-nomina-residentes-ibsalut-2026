@@ -36,7 +36,7 @@ La app conserva los datos oficiales del PDF 2026 para sueldo base, complemento d
 - [BOIB 168, 20-12-2025, pp. 75303–75305](https://www.caib.es/eboibfront/pdf/es/2025/168/1209302), acuerdo de 18-11-2025 ratificado el 19-12-2025, puntos primero a cuarto (IT).
 - [AEAT, retenciones](https://sede.agenciatributaria.gob.es/Sede/Retenciones.shtml); [Reglamento IRPF](https://www.boe.es/buscar/act.php?id=BOE-A-2007-6820), art. 80.1.5.º y 82.
 
-Registro de continuidad, fuentes y pruebas: [ESTADO_ACTUALIZACION_2027.md](ESTADO_ACTUALIZACION_2027.md). Desarrollo aislado en actualizacion-2027 hasta aprobación final; producción sigue en main.
+Registro de continuidad, fuentes y pruebas: [ESTADO_ACTUALIZACION_2027.md](ESTADO_ACTUALIZACION_2027.md). Actualización 2027 desarrollada en actualizacion-2027; auditoría prepublicación aprobada, publicación desde main.
 
 ## Criterio de cálculo
 
@@ -80,7 +80,7 @@ La logística de guardias se configura en `defaultHoursForGuard`: hospital, cent
 
 ## Comprobaciones de desarrollo
 
-Ejecutar `node --check app.js` y las pruebas `tests/phase3-regression.cjs`, `tests/phase4-regression.cjs`, `tests/phase5-regression.cjs` y `tests/phase6-regression.cjs` (Node y DOM simulado). La fase 3 requiere directorio de main en el SHA inicial y directorio candidato. Fase 6 incluye `tests/phase6-browser.cjs <URL-de-prueba> <directorio-de-evidencias>` para Chromium/Playwright, dependencias **solo de pruebas**, no de la app. La ejecución visual y la impresión real quedan pendientes de un navegador operativo antes de publicar; ver registro.
+Ejecutar `node --check app.js` y las pruebas `tests/phase3-regression.cjs`, `tests/phase4-regression.cjs`, `tests/phase5-regression.cjs` y `tests/phase6-regression.cjs` (Node y DOM simulado). La fase 3 requiere directorio de main en el SHA inicial y directorio candidato. Fase 6 incluye `tests/phase6-browser.cjs <URL-de-prueba> <directorio-de-evidencias>` para Chromium/Playwright, dependencias **solo de pruebas**, no de la app. Validación prepublicación superada en [GitHub Actions](https://github.com/olsanju-hub/estimador-nomina-residentes-ibsalut-2026/actions/runs/53060656320): cuatro tamaños de pantalla, navegación, cálculo y consola, dos PDF de una página A4 y recursos PWA. Instalación física en iOS/Android no comprobada. Ver registro.
 
 ## Publicación en GitHub Pages
 
