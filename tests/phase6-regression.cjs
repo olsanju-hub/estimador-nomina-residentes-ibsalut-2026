@@ -101,3 +101,27 @@ assert.equal(pending.warning.disabled,false);
 assert.match(pending.manual.total,/Pendiente/);
 assert.equal(pending.manual.disabled,true);
 console.log("Phase 6: print values from same result; periods, projection, guard totals and legal notice. Pending guards block export and working-time warnings remain visible. DOM simulated, visual layout not tested.");
+
+
+// Phase 7: guard validation identical in the list, screen and exports.
+for(const [year,month,key] of [[2026,6,"2026-05-04"],[2027,6,"2027-05-04"],[2027,10,"2027-09-03"]]) {
+  const checks=run(`(() => {
+    configure(${year},${month});
+    const guard=addGuard("${key}",{hours:17});
+    const results=[];
+    const check=(patch)=>{Object.assign(guard,patch);calculate();results.push({ok:validateInputs().ok,pending:isGuardDisplayPending(guard),net:el.netTotal.textContent,print:el.printBtn.disabled});};
+    check({hours:0}); check({hours:-1}); check({hours:25}); check({hours:17});
+    check({hoursMode:"schedule",startTime:"15:00",endTime:""}); check({hoursMode:"direct"});
+    check({paymentType:"ordinary",ordinaryHourlyRate:""}); check({ordinaryHourlyRate:"0"});
+    check({paymentType:"guard",paymentOverride:"manualAmount",manualTotalAmount:"",hours:0});
+    check({manualTotalAmount:"0"}); check({manualTotalAmount:"-1"});
+    return results;
+  })()`);
+  for(const [index,ok] of [false,false,false,true,false,true,false,true,false,true,false].entries()) {
+    assert.equal(checks[index].ok,ok,JSON.stringify(checks[index]));
+    assert.equal(checks[index].pending,!ok);
+    assert.equal(checks[index].print,!ok);
+    assert.equal(checks[index].net==="—",!ok);
+  }
+}
+console.log("Phase 7: incomplete, negative and >24 h guards blocked in all periods; explicit manual zero accepted.");

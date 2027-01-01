@@ -1,7 +1,7 @@
 # Actualización 2027 — contexto y hoja de trabajo
 
 Última actualización: 31-12-2026.
-Estado: fase 6 (interfaz móvil por pasos, identidad por ejercicio y formato imprimible tipo nómina implementados; validación lógica y de estructura OK; prueba visual en navegador y A4 pendiente por ejecutable Chromium ausente). Fase 7 pendiente de autorización. Sin cuadrante ni tabla IB-Salut 2027 confirmados.
+Estado: fase 7 autorizada, auditoría integral y segunda validación CI en curso. Main mantiene la versión estable hasta validar publicación. Sin cuadrante ni tabla IB-Salut 2027 confirmados.
 Este documento es el registro de continuidad del proyecto. Complementa, no sustituye, el README.md de la app. Leer ambos antes de iniciar cualquier fase, incluso desde un chat o sesión de desarrollo nuevos.
 
 ## 1. Punto de partida
@@ -270,3 +270,19 @@ Autorización del usuario para continuar con el rediseño aprobado y el document
 - Análisis HTML: todos los IDs de fase 5 conservados, ninguno duplicado; referencias de IDs JS existentes; tres paneles y cuerpo de cada paso. Iconos locales comprobados: 192×192 y 512×512; apple-touch-icon 180×180; SVG original. El manifest mantiene rutas originales.
 - Se añadió prueba automatizada Playwright para 320×568, 390×844, 768×1024 y 1440×900, con navegación, edición de horas, recálculo R, IRPF, impresión, consola e iconos. Intento de ejecución falló antes de abrir página: lanzador /usr/bin/chromium apunta a un binario ausente; tampoco hay ejecutable de Playwright instalado. Por ello NO se certifica el ajuste visual, consola del navegador, PDF real de una página ni instalación en dispositivo. No se publicó ninguna vista previa externa para suplir esta limitación. Repetir con un Chromium operativo en fase 7; comprobar iOS/Android o declarar limitación. No fusionar hasta validar, o autorización expresa del usuario sobre limitaciones.
 - Archivos de fase: index.html, styles.css, app.js, manifest.webmanifest, README.md, registro y dos pruebas fase 6. Main no se modifica. Siguiente: fase 7 (auditoría integral y publicación), sujeta a autorización y revisión de fuentes/pendientes.
+
+## 15. Fase 7 — auditoría integral y publicación (31-12-2026)
+
+Autorización expresa del usuario para concluir la auditoría y publicar tras superar las pruebas. Rama actualizacion-2027, fase 6 949871c42a63a31c53f839d0562f20d6874ae873; referencia estable inicial 937bdca159aef93c768ddd7b3853af1cffe7c3fa.
+
+### Revalidación de fuentes, alcance y supuestos
+
+- [IB-Salut, tablas salariales](https://ibsalut.es/es/servicio-salud/transparencia/transparencia-en-recursos-humanos/tablas-salariales-del-personal-del-servicio-de-salud): solo localizada tabla 2026. Se cotejaron IV (tarifas normal, quinta y especial), VI (base 1387,24; formación R1–R5 138,72/277,45/416,17/554,90/693,62 y extra histórica), VIII (indemnización por residencia). La tabla 2026 contiene datos EIR específicos; el perfil se conserva desactivado por no estar implementada y validada separadamente su lógica, no por ausencia de datos 2026.
+- [RD 951/2026, art. único.5 y disposición final](https://www.boe.es/eli/es/rd/2026/11/04/951): mínimos 18/28/38/48/58 % desde enero 2027; cambio de jornada desde septiembre de 2027. [RDL 37/2026, art. 1](https://www.boe.es/eli/es/rdl/2026/11/17/37): techo global 4,5 %, no incremento individual garantizado. Mantener escenario editable y no presentarlo como tabla oficial. El avance INE del IPC diciembre 2026 (3,5%, 30-12-2026) no confirma el adicional condicionado de 0,5 % por sí solo; no se incorpora. [RDL 46/2026](https://boe.es/buscar/doc.php?id=BOE-A-2026-26373) y LGSS: parámetros de cotización identificados como provisionales donde no hay orden específica 2027.
+- Se mantienen los criterios documentados de extras íntegras desde diciembre 2026, vacaciones e IT, guardias cobradas en otro período, cambios de R y alternativas manuales. No se añade ninguna categoría no residente, Formentera seleccionable, trienios, ni historia personal persistente. No se confunden fechas de vigencia. Se revisará de nuevo al publicarse tabla/orden/acuerdo local 2027.
+
+### Validación de publicación
+
+- Se añade GitHub Actions de desarrollo (Node 22, Chromium/Playwright, Poppler) sin dependencias de la aplicación. Ejecución en ubuntu-24.04 en vez de ubuntu-latest por compatibilidad. Primer navegador real: 320×568, 390×844, 768×1024, 1440×900, navegación, calendario, IRPF, edición, exportación y consola sin errores. El PDF 2027 fue A4 de una página; se detectó que el test de 2026 dejaba el medio CSS en pantalla antes de generar PDF, se corrige el test para imprimir ambas versiones. Inspección visual de capturas móvil y escritorio y PDF 2027: layout y tablas legibles; desplazamiento interior en pantallas pequeñas.
+- Se detectó un caso límite de campos de guardia incompletos: en fechas anteriores a septiembre de 2027 podían mostrarse importes incompletos. La lista, el neto y la exportación pasan a compartir validación: horas 0/ausentes (salvo importe manual), negativas, >24 o horario incompleto bloquean; precio/importe manual vacío bloquea en todos los ejercicios; cero explícito sigue válido. No altera fórmulas ni valores válidos. Se amplían pruebas lógicas y navegador.
+- Regresión local con los cambios: 405 cálculos históricos idénticos en modo extra histórico, 240 importes de guardia 2026 idénticos, 15 escenarios fijos/extra 2027, 75 tarifas, 30 extras 2026, SS/IRPF/vacaciones/IT, jornada y nuevos casos de validación: OK. Pendiente segunda ejecución CI y comprobación de Pages.

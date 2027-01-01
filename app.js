@@ -44,7 +44,7 @@ const salaryTables = {
   eir: {
     enabled: false,
     label: "Enfermería en formación",
-    message: "EIR pendiente de datos oficiales 2026."
+    message: "EIR no implementado en esta versión."
   }
 };
 
@@ -492,14 +492,14 @@ function updateGuardRowPreview(row, guard) {
   const rate = row.querySelector(".rate");
   if (hours) hours.textContent = guard.hours ? formatHours(guard.hours) : "Horas pendientes";
   if (amount) amount.textContent = ratePending ? "—" : formatCurrency(calc.amount);
-  if (rate) rate.textContent = ratePending ? "Tarifa pendiente" : calc.rateLabel;
+  if (rate) rate.textContent = ratePending ? "Pendiente" : calc.rateLabel;
 }
 
 function handleInput(event) {
   const target = event.target;
   if (target.matches("[data-guard-hours]")) {
     updateGuardInput(target.dataset.guardHours, {
-      hours: safePositive(toNumber(target.value)), hoursEdited: true, hoursMode: "direct"
+      hours: target.value === "" ? 0 : Number(target.value), hoursEdited: true, hoursMode: "direct"
     }, target);
     return;
   }
@@ -512,7 +512,7 @@ function handleInput(event) {
     const start = field === "startTime" ? target.value : guard.startTime;
     const end = field === "endTime" ? target.value : guard.endTime;
     const hours = calculateScheduleHours(start, end);
-    if (hours !== null) patch.hours = hours;
+    patch.hours = hours === null ? 0 : hours;
     updateGuardInput(key, patch, target);
     return;
   }
@@ -927,7 +927,7 @@ function renderGuardList() {
         <label>Horas
           <input data-guard-hours="${guard.date}" type="number" min="0" max="24" step="0.5" value="${newRules && !guard.hours ? "" : formatInputNumber(guard.hours)}" placeholder="${newRules ? "Horas reales" : ""}">
         </label>
-        <div class="rate">${ratePending ? "Tarifa pendiente" : calc.rateLabel}</div>
+        <div class="rate">${ratePending ? "Pendiente" : calc.rateLabel}</div>
         <button type="button" class="icon-btn" aria-label="Eliminar guardia">Eliminar</button>
       </div>
 
@@ -1070,15 +1070,39 @@ function syncVisualYear() {
   el.resultContext.textContent = `${el.residencyYear.value} · ${el.island.value} · ${periodLabel(toNumber(el.year.value), toNumber(el.month.value))}`;
 }
 
-// Presentation only: don't display an apparent paid amount while required inputs are absent.
+// Shared validation for the guard list and the final calculation.
+function getGuardInputProblem(guard) {
+  const hours = Number(guard.hours);
+  const amountOnly = guard.paymentOverride === "manualAmount" ||
+    (guard.paymentOverride === "auto" && guard.paymentType === "manual");
+  if (!Number.isFinite(hours) || hours < 0 || hours > 24) return "Horas de guardia: introduce un valor entre 0 y 24.";
+  if (isDec31(guard.date) && !guard.dec31Mode) return "31/12: confirma tipo de guardia e importe u horas.";
+  if (!amountOnly && (hours <= 0 || (guard.hoursMode === "schedule" && (!guard.startTime || !guard.endTime)))) {
+    return usesNewGuardWorkingTime(guard.date)
+      ? "Desde septiembre de 2027 introduce las horas reales de cada guardia o su importe manual."
+      : "Introduce horas de guardia válidas o un importe manual.";
+  }
+  if (usesNewGuardWorkingTime(guard.date) && guard.precedingOrdinaryHours !== "" && guard.precedingOrdinaryHours != null &&
+      (!Number.isFinite(Number(guard.precedingOrdinaryHours)) || Number(guard.precedingOrdinaryHours) < 0 || Number(guard.precedingOrdinaryHours) > 24)) {
+    return "Jornada ordinaria previa: introduce horas entre 0 y 24.";
+  }
+  if (amountOnly && (guard.paymentOverride === "manualAmount" ? guard.manualTotalAmount : guard.partialManualAmount) === "") {
+    return "Introduce el importe manual del turno.";
+  }
+  if ((guard.paymentOverride === "manualRate" && guard.manualHourlyRate === "") ||
+      (guard.paymentOverride === "auto" && guard.paymentType === "ordinary" && guard.ordinaryHourlyRate === "")) {
+    return "Introduce el precio/hora manual del turno.";
+  }
+  for (const field of ["manualHourlyRate", "manualTotalAmount", "ordinaryHourlyRate", "partialManualAmount"]) {
+    if (guard[field] === "" || guard[field] == null) continue;
+    const value = Number(String(guard[field]).replace(",", "."));
+    if (!Number.isFinite(value) || value < 0) return "Importes: introduce un valor válido no negativo.";
+  }
+  return "";
+}
+
 function isGuardDisplayPending(guard) {
-  if (requiresAutomaticRate(guard) && !getGuardRevision(guard.date)) return true;
-  if (isDec31(guard.date) && !guard.dec31Mode) return true;
-  if (guard.paymentOverride === "manualAmount") return guard.manualTotalAmount === "";
-  if (guard.paymentOverride === "manualRate") return guard.manualHourlyRate === "" || !guard.hours;
-  if (guard.paymentType === "manual") return guard.partialManualAmount === "";
-  if (guard.paymentType === "ordinary") return guard.ordinaryHourlyRate === "" || !guard.hours;
-  return usesNewGuardWorkingTime(guard.date) && !guard.hours;
+  return Boolean(getGuardInputProblem(guard)) || (requiresAutomaticRate(guard) && !getGuardRevision(guard.date));
 }
 
 function syncGuardTotalSummary() {
@@ -1815,30 +1839,8 @@ function validateInputs() {
   }
 
   for (const guard of state.guards.values()) {
-    if (toNumber(guard.hours) < 0) return { ok: false, message: "Las horas no pueden ser negativas." };
-    if (usesNewGuardWorkingTime(guard.date)) {
-      const amountOnly = guard.paymentOverride === "manualAmount" ||
-        (guard.paymentOverride === "auto" && guard.paymentType === "manual");
-      if (!Number.isFinite(Number(guard.hours)) || (!amountOnly && toNumber(guard.hours) <= 0)) {
-        return { ok: false, message: "Desde septiembre de 2027 introduce las horas reales de cada guardia o su importe manual." };
-      }
-      if (isDec31(guard.date) && !guard.dec31Mode) return { ok: false, message: "31/12: confirma tipo de guardia e importe u horas." };
-      if (guard.precedingOrdinaryHours !== "" && guard.precedingOrdinaryHours != null &&
-          (!Number.isFinite(Number(guard.precedingOrdinaryHours)) || Number(guard.precedingOrdinaryHours) < 0 || Number(guard.precedingOrdinaryHours) > 24)) {
-        return { ok: false, message: "Jornada ordinaria previa: introduce horas entre 0 y 24." };
-      }
-      if (amountOnly && (guard.paymentOverride === "manualAmount" ? guard.manualTotalAmount : guard.partialManualAmount) === "") {
-        return { ok: false, message: "Introduce el importe manual del turno." };
-      }
-      if ((guard.paymentOverride === "manualRate" && guard.manualHourlyRate === "") ||
-          (guard.paymentOverride === "auto" && guard.paymentType === "ordinary" && guard.ordinaryHourlyRate === "")) {
-        return { ok: false, message: "Introduce el precio/hora manual del turno." };
-      }
-    }
-    const moneyFields = ["manualHourlyRate", "manualTotalAmount", "ordinaryHourlyRate", "partialManualAmount"];
-    for (const field of moneyFields) {
-      if (toNumber(guard[field]) < 0) return { ok: false, message: "Los importes no pueden ser negativos." };
-    }
+    const message = getGuardInputProblem(guard);
+    if (message) return { ok: false, message };
   }
 
   if (el.irpf.value === "" || toNumber(el.irpf.value) > 60) return { ok: false, message: "IRPF: introduce un porcentaje entre 0 y 60." };
@@ -1849,15 +1851,6 @@ function getSoftWarning() {
   const guardPeriod = getGuardPeriod();
   if (guardPeriod.year === 2025 && !el.use2026RatesForPastGuards.checked) {
     return "Tarifas 2025 no cargadas. Usa importes manuales o confirma tarifas 2026.";
-  }
-  for (const guard of state.guards.values()) {
-    if (isDec31(guard.date) && !guard.dec31Mode) return "31/12: confirma horas y tarifa.";
-    if (guard.paymentOverride === "auto" && guard.paymentType === "ordinary" && !toNumber(guard.ordinaryHourlyRate)) {
-      return "Introduce precio/hora ordinaria.";
-    }
-    if (guard.paymentOverride === "auto" && guard.paymentType === "manual" && !toNumber(guard.partialManualAmount)) {
-      return "Introduce importe del turno.";
-    }
   }
   return "";
 }

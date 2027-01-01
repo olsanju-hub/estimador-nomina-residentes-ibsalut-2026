@@ -87,7 +87,30 @@ fs.mkdirSync(out, { recursive: true });
         await page.locator("#month").selectOption("12");
         await visibleStep("result");
         assert.match(await page.locator("#resultsGrid").textContent(),/Paga extra íntegra/);
+        await page.emulateMedia({media:"print"});
+        assert.equal(await page.locator("#printSummary").isVisible(),true);
+        assert.equal(await page.locator("#payrollForm").isVisible(),false);
+        assert.equal(await page.locator(".print-net strong").textContent(),await page.locator("#netTotal").textContent());
+        assert.match(await page.locator("#printSummary").innerText(),/Resumen estimativo de nómina/);
         await page.pdf({path:path.join(out,"2026.pdf"),format:"A4",preferCSSPageSize:true,printBackground:true});
+        await page.emulateMedia({media:"screen"});
+        // Missing or invalid guard fields never produce an apparently complete net.
+        await visibleStep("guards");
+        await page.locator(".day:not(.empty)").nth(2).click();
+        await page.locator(".guard-compact").first().click();
+        const guardHours=page.locator("[data-guard-hours]").first();
+        for(const invalid of ["","-1","25"]) {
+          await guardHours.fill(invalid);
+          assert.equal(await page.locator("#netTotal").textContent(),"—");
+          assert.equal(await page.locator("#printBtn").isDisabled(),true);
+        }
+        await guardHours.fill("7");
+        await guardHours.press("Tab");
+        await page.locator("[data-payment-type]").first().selectOption("ordinary");
+        assert.equal(await page.locator("#netTotal").textContent(),"—");
+        await page.locator('[data-money-field="ordinaryHourlyRate"]').first().fill("0");
+        assert.match(await page.locator("#netTotal").textContent(),/€/);
+        assert.equal(await page.locator("#printBtn").isDisabled(),false);
         const manifest = await (await page.request.get(new URL("manifest.webmanifest",url).href)).json();
         assert.equal(manifest.display,"standalone");
         for(const icon of manifest.icons) {

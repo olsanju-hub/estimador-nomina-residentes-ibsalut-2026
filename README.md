@@ -7,7 +7,7 @@ App web estática para estimar la nómina mensual de residentes del IB-Salut. Fu
 Solo personal sanitario en formación/residentes del IB-Salut:
 
 - MIR/FIR/BIR/QIR/PIR y otros facultativos en formación que usen la misma tabla.
-- EIR queda desactivado hasta confirmar datos oficiales 2026 específicos.
+- EIR no está implementado en esta versión: aunque el PDF 2026 contiene datos específicos, no se utilizan las tarifas facultativas para ese perfil.
 - Islas disponibles: Mallorca, Menorca e Ibiza.
 - Formentera no se ofrece porque no hay residentes en Formentera.
 - No incluye adjuntos, estatutarios fijos, eventuales no residentes ni otras categorías.
