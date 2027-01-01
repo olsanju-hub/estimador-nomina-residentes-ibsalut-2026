@@ -1,0 +1,74 @@
+name: Validación nómina
+on:
+  push:
+    branches: [actualizacion-2027, main]
+    paths:
+      - '**.js'
+      - '**.cjs'
+      - '**.css'
+      - '**.html'
+      - '**.webmanifest'
+      - 'assets/**'
+      - '.github/workflows/payroll-validation.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Regresión económica y estructura
+        run: |
+          set -euo pipefail
+          git worktree add --detach "$RUNNER_TEMP/payroll-baseline" 937bdca159aef93c768ddd7b3853af1cffe7c3fa
+          node --check app.js
+          node tests/phase3-regression.cjs "$RUNNER_TEMP/payroll-baseline" .
+          node tests/phase4-regression.cjs .
+          node tests/phase5-regression.cjs .
+          node tests/phase6-regression.cjs .
+          node --check tests/phase6-browser.cjs
+      - name: Instalar navegador de pruebas
+        run: |
+          npm install --prefix "$RUNNER_TEMP/payroll-browser" --no-audit --no-fund playwright@1.56.1
+          "$RUNNER_TEMP/payroll-browser/node_modules/.bin/playwright" install --with-deps chromium
+          sudo apt-get install -y poppler-utils
+      - name: Prueba responsive y PDF
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/payroll-site" "$RUNNER_TEMP/payroll-artifacts"
+          ln -s "$GITHUB_WORKSPACE" "$RUNNER_TEMP/payroll-site/estimador-nomina-residentes-ibsalut-2026"
+          python3 -m http.server 8765 --bind 127.0.0.1 --directory "$RUNNER_TEMP/payroll-site" > "$RUNNER_TEMP/payroll-http.log" 2>&1 &
+          server=$!
+          trap 'kill "$server" || true' EXIT
+          for attempt in {1..15}; do
+            curl --fail --silent http://127.0.0.1:8765/estimador-nomina-residentes-ibsalut-2026/ > /dev/null && break
+            sleep 1
+          done
+          NODE_PATH="$RUNNER_TEMP/payroll-browser/node_modules" node tests/phase6-browser.cjs http://127.0.0.1:8765/estimador-nomina-residentes-ibsalut-2026/ "$RUNNER_TEMP/payroll-artifacts"
+          for year in 2026 2027; do
+            pdf="$RUNNER_TEMP/payroll-artifacts/$year.pdf"
+            pdfinfo "$pdf"
+            test "$(pdfinfo "$pdf" | awk '/^Pages:/ {print $2}')" = 1
+            pdfinfo "$pdf" | grep -q 'A4'
+            pdftotext "$pdf" "$RUNNER_TEMP/payroll-artifacts/$year.txt"
+            grep -q 'Resumen estimativo de nómina' "$RUNNER_TEMP/payroll-artifacts/$year.txt"
+            grep -q 'GuiYo' "$RUNNER_TEMP/payroll-artifacts/$year.txt"
+            grep -q 'Documento orientativo' "$RUNNER_TEMP/payroll-artifacts/$year.txt"
+            pdftoppm -png -r 96 -singlefile "$pdf" "$RUNNER_TEMP/payroll-artifacts/$year-print"
+          done
+      - name: Evidencia de escenarios sintéticos
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: payroll-visual-validation
+          path: ${{ runner.temp }}/payroll-artifacts/
+          if-no-files-found: ignore
+          retention-days: 3
